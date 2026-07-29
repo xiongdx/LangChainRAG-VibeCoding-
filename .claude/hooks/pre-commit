@@ -1,0 +1,85 @@
+#!/bin/bash
+# ============================================================
+#  RAG 知识库问答系统 Pre-Commit Hook
+#  安全检查：阻止未经 gitcommit-agent 验证的 git commit
+#  必须通过单元测试 + 代码质量审查才能提交
+# ============================================================
+
+CHECKS_DIR=".claude/checks"
+TOKEN_FILE="$CHECKS_DIR/commit-allowed.json"
+MAX_AGE_MINUTES=30
+
+# 输出重定向到 stderr，git 才能显示
+exec 1>&2
+
+echo ""
+echo "🔒 RAG 知识库问答系统 Pre-Commit 安全检查..."
+echo "================================================"
+
+# ---- 检查：token 文件是否存在 ----
+if [ ! -f "$TOKEN_FILE" ]; then
+    echo ""
+    echo "⛔ 提交被阻止：未找到质量检查许可令牌。"
+    echo ""
+    echo "原因：你没有通过 gitcommit-agent 运行检查。"
+    echo ""
+    echo "解决方法："
+    echo "  1. 在 Claude Code 中说「存档」或「提交代码」"
+    echo "  2. gitcommit-agent 会自动运行测试 + 质量检查"
+    echo "  3. 全部通过后自动提交并推送到 GitHub"
+    echo ""
+    echo "注意：直接 git commit 会跳过安全检查，已被拦截。"
+    echo ""
+    exit 1
+fi
+
+# ---- 检查：allowed 字段是否为 true ----
+ALLOWED=$(grep -o '"allowed"[[:space:]]*:[[:space:]]*\(true\|false\)' "$TOKEN_FILE" | grep -o 'true\|false')
+
+if [ "$ALLOWED" != "true" ]; then
+    echo ""
+    echo "⛔ 提交被阻止：质量检查未通过。"
+    echo "   请在 Claude Code 中查看检查报告并修复问题。"
+    echo ""
+    exit 1
+fi
+
+# ---- 检查：token 是否在有效期内 ----
+TIMESTAMP=$(grep -o '"timestamp"[[:space:]]*:[[:space:]]*"[^"]*"' "$TOKEN_FILE" | head -1 | sed 's/.*"\([^"]*\)"$/\1/')
+
+if [ -z "$TIMESTAMP" ]; then
+    echo "⚠️  警告：commit-allowed.json 格式异常（缺少 timestamp），放行。"
+    rm -f "$TOKEN_FILE"
+    exit 0
+fi
+
+# 解析 ISO 8601 时间戳为 epoch 秒
+TOKEN_EPOCH=$(date -d "$TIMESTAMP" +%s 2>/dev/null)
+
+if [ -z "$TOKEN_EPOCH" ]; then
+    echo "⚠️  警告：无法解析 timestamp，放行。"
+    rm -f "$TOKEN_FILE"
+    exit 0
+fi
+
+NOW_EPOCH=$(date +%s)
+MAX_AGE_SECONDS=$((MAX_AGE_MINUTES * 60))
+AGE_SECONDS=$((NOW_EPOCH - TOKEN_EPOCH))
+
+if [ "$AGE_SECONDS" -gt "$MAX_AGE_SECONDS" ]; then
+    AGE_MINUTES=$((AGE_SECONDS / 60))
+    echo ""
+    echo "⛔ 提交被阻止：许可令牌已过期（${AGE_MINUTES} 分钟前，有效期 ${MAX_AGE_MINUTES} 分钟）。"
+    echo ""
+    echo "解决方法：在 Claude Code 中重新说「提交代码」，重新生成检查结果。"
+    echo ""
+    exit 1
+fi
+
+# ---- 全部通过：消耗 token（一次性使用） ----
+rm -f "$TOKEN_FILE"
+
+echo "✅ Pre-commit 安全检查通过。"
+echo "================================================"
+echo ""
+exit 0
