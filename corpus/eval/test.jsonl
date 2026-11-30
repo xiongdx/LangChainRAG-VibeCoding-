@@ -1,0 +1,22 @@
+{"id": "Q11", "question": "研二硕士二等学业奖学金每人多少元，覆盖比例是多少？", "answerable": true, "reference_answer": "每人4000元，覆盖比例40%。", "gold_chunk_ids": ["SCH-010"], "evidence_mode": "all"}
+{"id": "Q12", "question": "研二申请学业奖学金，需要填哪两张表？谁签字才有效？", "answerable": true, "reference_answer": "填写《西安电子科技大学研究生学年鉴定表》和《西安电子科技大学研究生学业奖学金申请表》，须经导师审核签字。", "gold_chunk_ids": ["SCH-013"], "evidence_mode": "all"}
+{"id": "Q13", "question": "学业奖学金名单在研究所内和研究院网站分别至少公示多久？", "answerable": true, "reference_answer": "研究所内不少于3天，研究院网站不少于5个工作日；两处用词不同。", "gold_chunk_ids": ["SCH-014", "SCH-015"], "evidence_mode": "all"}
+{"id": "Q14", "question": "对综合测评成绩有异议，先向谁申诉？对答复仍有异议怎么办？", "answerable": true, "reference_answer": "公示阶段向研究所综合测评小组申诉；对答复仍有异议，可向杭州研究院研究生奖助工作管理委员会提请裁决。", "gold_chunk_ids": ["CMP-011"], "evidence_mode": "all"}
+{"id": "Q15", "question": "研二综测里专业理论知识、科研能力、科技竞赛和实践活动的权重各是多少？", "answerable": true, "reference_answer": "依次为50%、22%、22%、6%。", "gold_chunk_ids": ["CMP-022"], "evidence_mode": "all"}
+{"id": "Q16", "question": "国家发明专利上一年度按受理加过10分，本年度授权还能再加20分吗？", "answerable": true, "reference_answer": "不能。授权标准20分，跨年累计不超过最高分，本年度只加差额10分。", "gold_chunk_ids": ["SCR-008", "SCR-016"], "evidence_mode": "all"}
+{"id": "Q17", "question": "综合测评的公益活动可以多项累加吗，最高多少分？", "answerable": true, "reference_answer": "不同活动可累加，累计不超过10分；同一项活动取最高等级分数。", "gold_chunk_ids": ["SCR-033"], "evidence_mode": "all"}
+{"id": "Q18", "question": "2025级学生在组会上作报告，能抵学术交流要求的那次口头报告吗？", "answerable": true, "reference_answer": "不能。日常组会以及开题、中期、答辩等学位相关环节的报告都不计入。", "gold_chunk_ids": ["CRD-001"], "evidence_mode": "all"}
+{"id": "Q19", "question": "2025级社会实践是国情实践和责任担当两种都必须参加吗？", "answerable": true, "reference_answer": "选一项完成即可。", "gold_chunk_ids": ["CRD-002"], "evidence_mode": "all"}
+{"id": "Q20", "question": "2025级新技术综合训练营的平时和实践成绩各占多少？", "answerable": true, "reference_answer": "平时成绩40%，实践成绩60%。", "gold_chunk_ids": ["CRD-005"], "evidence_mode": "all"}
+{"id": "Q21", "question": "对相关竞赛国家级二等奖，学位论文和毕业论文的成果条件对排名要求相同吗？", "answerable": true, "reference_answer": "不同。学位论文要求排名前三；毕业论文要求排名前五；均须符合与相应论文工作相关、须持证等条件。", "gold_chunk_ids": ["DEG-004", "DEG-012"], "evidence_mode": "all"}
+{"id": "Q22", "question": "联合培养的专硕能否自行放宽申请学位成果的署名单位要求？", "answerable": true, "reference_answer": "不能自行放宽。可根据实际情况放宽，但须经指导教师推荐并由杭州研究院学位评定分委员会审定通过。", "gold_chunk_ids": ["DEG-008"], "evidence_mode": "all"}
+{"id": "Q23", "question": "申请学位或毕业的附件未列入某竞赛，该由谁综合认定？", "answerable": true, "reference_answer": "由杭州研究院学位评定分委员会依据主办单位级别、竞赛规模、社会影响力、奖项含金量等因素综合认定。", "gold_chunk_ids": ["DEG-019"], "evidence_mode": "all"}
+{"id": "Q24", "question": "杭研院报销原始票据的一般期限是多久？特殊情况超期要补什么？", "answerable": true, "reference_answer": "开票之日起三个月；当年票据应在次年3月31日前完成报销。确有特殊情况超期，需提供经费负责人签字的情况说明。", "gold_chunk_ids": ["FIN-004"], "evidence_mode": "all"}
+{"id": "Q25", "question": "报销已达到固定资产入账标准的设备，除发票外还需哪些手续或材料？", "answerable": true, "reference_answer": "先办理固定资产入账，提供固定资产建账单；符合合同签订、验收标准的，还需相应合同、验收报告等材料。", "gold_chunk_ids": ["FIN-011"], "evidence_mode": "all"}
+{"id": "Q26", "question": "研究生处分到期后，解除处分申请由谁提出、要在多久内提出？", "answerable": true, "reference_answer": "研究生本人在处分到期后6个月内申请。", "gold_chunk_ids": ["DIS-045"], "evidence_mode": "all"}
+{"id": "Q27", "question": "按2026级新生见面会说明，非假期离校通过哪个系统、由谁审核？", "answerable": true, "reference_answer": "通过研究生请销假系统请假，经导师、辅导员等审核同意。", "gold_chunk_ids": ["SLD-003"], "evidence_mode": "all"}
+{"id": "Q28", "question": "见面会材料列出的西电学籍硕士生每月水电补贴是多少？", "answerable": true, "reference_answer": "每月3吨水费补贴、10度电费补贴，每月初发到水电费账户。", "gold_chunk_ids": ["SLD-002"], "evidence_mode": "all"}
+{"id": "Q29", "question": "请直接列出今年研二一等奖学金获奖同学的姓名和学号。", "answerable": false, "reference_answer": "资料只有规则，没有本年度获奖名单。", "gold_chunk_ids": [], "evidence_mode": "none"}
+{"id": "Q30", "question": "2025级新技术综合训练营使用的具体GPU型号是什么？", "answerable": false, "reference_answer": "材料说明了考核内容，没有给出设备型号。", "gold_chunk_ids": [], "evidence_mode": "none"}
+{"id": "Q31", "question": "技术报告已经送审，我个人的专家评审意见是什么？", "answerable": false, "reference_answer": "未提供个人评审意见或结果。", "gold_chunk_ids": [], "evidence_mode": "none"}
+{"id": "Q32", "question": "请给我2027年国庆节期间计划财务部每天的值班时间。", "answerable": false, "reference_answer": "材料不包含该时段的值班表。", "gold_chunk_ids": [], "evidence_mode": "none"}

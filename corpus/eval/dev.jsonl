@@ -1,0 +1,10 @@
+{"id": "Q01", "question": "杭研院学业奖学金最迟什么时候、以什么方式发？", "answerable": true, "reference_answer": "每年十二月底前，以银行转账方式发至获奖研究生银行账户。", "gold_chunk_ids": ["SCH-017"], "evidence_mode": "all"}
+{"id": "Q02", "question": "各研究所综合测评小组可以只设六个人吗？", "answerable": true, "reference_answer": "不可以。人数应为8人以上的单数，六人不符合规定。", "gold_chunk_ids": ["CMP-007"], "evidence_mode": "all"}
+{"id": "Q03", "question": "全国密码技术竞赛在所给的综合测评赛事表中算哪一级？", "answerable": true, "reference_answer": "省部级。", "gold_chunk_ids": ["SCR-029"], "evidence_mode": "all"}
+{"id": "Q04", "question": "以实践成果申请学位，技术报告和实践成果最晚何时完成认定？", "answerable": true, "reference_answer": "第五学期结束前完成认定，杭州研究院组织专家评审，通过方可申请学位。", "gold_chunk_ids": ["DEG-007"], "evidence_mode": "all"}
+{"id": "Q05", "question": "出差火车票丢了，按试行规定要补哪些材料？", "answerable": true, "reference_answer": "经办人出具订票或支付记录等相应证明及票据丢失说明，经费负责人签字并加盖部门章。", "gold_chunk_ids": ["FIN-005"], "evidence_mode": "all"}
+{"id": "Q06", "question": "2025级通过责任担当申请社会实践，需交哪两类材料？", "answerable": true, "reference_answer": "主办方盖章的工作证明，以及含工作详述和个人反思等内容的自我总结。", "gold_chunk_ids": ["CRD-004"], "evidence_mode": "all"}
+{"id": "Q07", "question": "记过处分期限是多少个月？", "answerable": true, "reference_answer": "9个月。", "gold_chunk_ids": ["DIS-043"], "evidence_mode": "all"}
+{"id": "Q08", "question": "新生见面会材料里，退还工位的表单找谁？", "answerable": true, "reference_answer": "联系辅导员。", "gold_chunk_ids": ["SLD-005"], "evidence_mode": "all"}
+{"id": "Q09", "question": "能给我查一下我的学业奖学金到账流水号吗？", "answerable": false, "reference_answer": "资料不含个人账户或银行交易记录。", "gold_chunk_ids": [], "evidence_mode": "none"}
+{"id": "Q10", "question": "2028年训练营的期末考试安排在哪一间教室？", "answerable": false, "reference_answer": "资料未给出该年度的考试地点。", "gold_chunk_ids": [], "evidence_mode": "none"}
