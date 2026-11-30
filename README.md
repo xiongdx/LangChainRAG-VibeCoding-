@@ -181,6 +181,21 @@ npx vite --host 0.0.0.0 --port 5173
 
 ---
 
+## 研究生办事语料
+
+小组成员 E 的语料交付位于 [corpus](corpus/README.md)，包含 8 份原始资料、195 个带来源定位的片段、32 道供成员 F 复核的候选评测题，以及构建和校验脚本。检索输入为 `corpus/chunks.jsonl`，引用字段与接入方式见该目录说明。
+
+在该目录安装依赖后，可以重建并校验语料。
+
+```bash
+cd corpus
+pip install -r requirements.txt
+python scripts/build.py
+python scripts/validate.py
+```
+
+构建还需要系统提供 `pdftotext`，Ubuntu 可通过 `poppler-utils` 安装。语料 JSONL 的接入方式由检索模块按交接说明实现，当前 Web 上传入口支持的格式见上文使用指南。
+
 ## 📁 项目结构
 
 ```
