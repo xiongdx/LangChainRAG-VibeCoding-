@@ -145,7 +145,7 @@ class TestContextAssembler:
     """上下文组装器测试"""
 
     def test_assemble_basic_context(self):
-        from app.rag.context_assembler import assemble_context
+        from app.agent.context_assembler import assemble_context
 
         candidates = [
             ("chunk-1", "支持7天无理由退货。", {"source": "faq.pdf", "page": 1}, 0.95),
@@ -162,7 +162,7 @@ class TestContextAssembler:
         assert citations[0]["score"] == 0.95
 
     def test_assemble_empty_context(self):
-        from app.rag.context_assembler import assemble_context
+        from app.agent.context_assembler import assemble_context
 
         prompt, citations = assemble_context([])
         assert "{question}" in prompt  # 问题占位符保留
@@ -170,7 +170,7 @@ class TestContextAssembler:
         assert len(citations) == 0
 
     def test_assemble_with_history(self):
-        from app.rag.context_assembler import assemble_context
+        from app.agent.context_assembler import assemble_context
 
         candidates = [("c1", "测试内容。", {"source": "f.pdf"}, 0.9)]
         history = [
@@ -187,7 +187,7 @@ class TestHybridRetriever:
     """混合检索 RRF 融合算法测试"""
 
     def test_rrf_fusion_basic(self):
-        from app.rag.hybrid_retriever import _rrf_fusion
+        from app.rag.retriever import _rrf_fusion
 
         vector_results = [
             ("a", "content a", {}, 0.9),
@@ -205,7 +205,7 @@ class TestHybridRetriever:
         assert len(merged) == 3
 
     def test_rrf_fusion_empty_inputs(self):
-        from app.rag.hybrid_retriever import _rrf_fusion
+        from app.rag.retriever import _rrf_fusion
 
         assert _rrf_fusion([], []) == []
         merged = _rrf_fusion([("a", "c", {}, 0.9)], [])

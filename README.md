@@ -2,7 +2,22 @@
 
 奖学金怎么评？申请学位需要哪些条件？报销要准备什么材料？这个项目想让研究生直接用问题查办事规定，并顺着回答找到原文件的页码或条款。
 
-语料已经整理好。[`chunks.jsonl`](corpus/chunks.jsonl) 里是切分好的片段和出处，原件、评测题和重建方法见 [语料说明](corpus/README.md)。
+## 语料与评测
+
+语料来自 8 份研究生规章、年级通知和说明材料，共整理出 195 个片段。内容涵盖奖学金、综合测评、学位与毕业、必修环节、违纪处分和财务报销。
+
+| 文件 | 用途 |
+| --- | --- |
+| [`chunks.jsonl`](corpus/chunks.jsonl) | 建库入口，每行一个片段。|
+| [`raw/`](corpus/raw/) 和 [`sources.jsonl`](corpus/sources.jsonl) | 原件和来源清单。可用 [CSV 预览](corpus/语料预览.csv) 浏览整理后的片段。|
+| [开发集](corpus/eval/dev.jsonl) | 10 题，用于调检索参数。|
+| [测试集](corpus/eval/test.jsonl) | 22 题，方案确定后用于统一评测。|
+
+建库只读取 `chunks.jsonl`，保留 `chunk_id` 和正文 `text`。引用用 `source_file`、`section` 和起止页码 `page_start`、`page_end`。PDF 页码从 1 开始，财务 Word 按条款定位。`scope` 和 `source_type` 用来核对适用对象、年份和来源类型。
+
+对比三种检索时，使用同一份语料、题目和 `top_k`。`gold_chunk_ids` 标出参考证据，`reference_answer` 是参考答案。`evidence_mode=all` 表示要找齐所列证据。无法从语料作答的题单独检查拒答。
+
+在项目根目录运行 `python corpus/scripts/validate.py` 可以检查原件、片段 ID 和评测引用。清洗细节和重建步骤见 [完整语料说明](corpus/README.md)。
 
 ## 快速准备
 
@@ -24,9 +39,65 @@ pip install .
 
 首次配置时，把 [`.env.example`](.env.example) 复制为 `.env`，填入远端 Chroma 和 Ollama 的地址、Ollama 嵌入模型名，以及 LLM 的 API 地址、密钥和模型名。
 
+## 使用 RAG
+
+以下命令在项目根目录执行。用 pip 安装依赖时，去掉命令开头的 `uv run`。
+
+### 建库
+
+在 `.env` 中设置 `CHROMA_URL`、`CHROMA_COLLECTION`、`EMBEDDING_BASE_URL` 和 `EMBEDDING_MODEL`。嵌入模型使用远端 Ollama 上的 `bge-m3`。
+
+```bash
+uv run python -m backend.app.rag
+```
+
+命令默认读取已切分的 `corpus/chunks.jsonl`，用 Ollama 生成嵌入，将片段 ID、正文、出处和向量写入远端 Chroma。重复导入会更新同 ID 的记录。脚本可以从 `backend.app.rag` 导入 `index_corpus`，用 `await index_corpus()` 拿到导入的片段数。
+
+更换语料时，设置 `RAG_CORPUS_PATH` 和对应的 Chroma 集合，让建库和检索使用同一份语料。
+
+### 验证检索
+
+下面用默认语料中的一道题核对检索结果。先用 `sparse` 验证本地 BM25。入库完成后，把命令里的 `sparse` 换成 `dense` 或 `hybrid` 验证远端检索。
+
+```bash
+uv run python - sparse <<'PY'
+import asyncio
+import sys
+
+from backend.app.rag import dense_search, hybrid_search, sparse_search
+
+searches = {
+    "dense": dense_search,
+    "sparse": sparse_search,
+    "hybrid": hybrid_search,
+}
+question = "研二硕士二等学业奖学金每人多少、覆盖比例多少？"
+hits = asyncio.run(searches[sys.argv[1]](question, top_k=5))
+
+for hit in hits:
+    print(f"\n{hit.chunk_id}  {hit.score:.4f}  {hit.metadata.get('section', '')}")
+    print(hit.text[:150])
+
+assert any(hit.chunk_id == "SCH-010" for hit in hits), "前 5 条未命中参考片段 SCH-010"
+PY
+```
+
+
+### Agent 调用
+
+在 `backend/app` 下的 Agent 代码里，从 `app.rag` 导入检索函数。在异步函数中调用 `await hybrid_search(question, top_k=5)` 就能拿到命中片段。
+
+| 函数 | 用途 |
+| --- | --- |
+| `dense_search` | 调用 Ollama 生成问题向量，再查 Chroma。适合语义检索。|
+| `sparse_search` | 在本地语料上做 BM25 检索。适合条款号、材料名等关键词。|
+| `hybrid_search` | 用 RRF 合并两路排名。现有问答链调用这个入口。|
+
+三个函数都返回 `SearchHit` 列表，每条有 `chunk_id`、`text`、`metadata` 和 `score`。Agent 用 `text` 作为回答依据，用 `metadata` 中的 [出处字段](#语料与评测) 生成引用。
+
 ## 接下来
 
-后端待接入这批语料、远端 Chroma 和 Ollama。Agent、提示词和前端也会按学校规章问答场景调整。
+接下来按学校规章问答场景调整 Agent、提示词和前端。
 
 ## 许可证
 

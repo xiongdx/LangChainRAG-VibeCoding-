@@ -1,85 +1,51 @@
-"""Embedding 服务 — 阿里云百炼 API (默认) / 本地 BGE GPU (可选)
+"""用远端 Ollama 为文档和问题生成向量。"""
 
-切换方式：修改 .env 中的 EMBEDDING_PROVIDER
-  - EMBEDDING_PROVIDER=dashscope  → 云端 API (稳定、免下载)
-  - EMBEDDING_PROVIDER=local       → 本地 BGE GPU (需下载模型)
-"""
+import httpx
+from pydantic import FiniteFloat, TypeAdapter
 
-import asyncio
-from typing import List
-
-from app.config import get_settings
-
-settings = get_settings()
+from .settings import get_rag_settings
 
 
-# ============================================================
-# 方案A: 阿里云百炼 Embedding API
-# ============================================================
-async def _embed_dashscope(texts: List[str]) -> List[List[float]]:
-    import dashscope
-    from dashscope import TextEmbedding
-    dashscope.api_key = settings.llm_api_key
-
-    def _call():
-        resp = TextEmbedding.call(model="text-embedding-v2", input=texts)
-        if resp.status_code != 200:
-            raise Exception(f"Embedding API error: {resp.code} - {resp.message}")
-        embeddings = [None] * len(texts)
-        for emb in resp.output.get("embeddings", []):
-            embeddings[emb.get("text_index", 0)] = emb.get("embedding", [])
-        return embeddings
-
-    loop = asyncio.get_event_loop()
-    return await loop.run_in_executor(None, _call)
+_embedding_batch = TypeAdapter(list[list[FiniteFloat]])
 
 
-# ============================================================
-# 方案B: 本地 BGE 模型 (GPU/CPU)
-# ============================================================
-_local_model = None
+async def embed_texts(texts: list[str], batch_size: int = 16) -> list[list[float]]:
+    if batch_size < 1:
+        raise ValueError("batch_size 必须大于 0")
+    if not texts:
+        return []
 
-def _get_local_model():
-    global _local_model
-    if _local_model is None:
-        import os
-        os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
-        from sentence_transformers import SentenceTransformer
-        print(f"[Embedding] Loading: {settings.embedding_model} on {settings.embedding_device}")
-        _local_model = SentenceTransformer(settings.embedding_model, device=settings.embedding_device)
-        print(f"[Embedding] Ready — dim={_local_model.get_sentence_embedding_dimension()}")
-    return _local_model
+    settings = get_rag_settings()
+    if not settings.embedding_base_url:
+        raise ValueError("请在 .env 中设置 EMBEDDING_BASE_URL")
 
-async def _embed_local(texts: List[str]) -> List[List[float]]:
-    model = _get_local_model()
-    if settings.embedding_device == "cuda":
-        import torch; torch.cuda.empty_cache()
-    batch = 8 if settings.embedding_device == "cuda" else 32
-    loop = asyncio.get_event_loop()
-    return await loop.run_in_executor(
-        None,
-        lambda: model.encode(texts, batch_size=batch, show_progress_bar=False, normalize_embeddings=True).tolist(),
-    )
+    endpoint = settings.embedding_base_url.rstrip("/")
+    if not endpoint.endswith("/api/embed"):
+        endpoint = f"{endpoint}/api/embed"
+
+    embeddings = []
+    async with httpx.AsyncClient(timeout=httpx.Timeout(90.0, connect=5.0)) as client:
+        for start in range(0, len(texts), batch_size):
+            batch = texts[start : start + batch_size]
+            response = await client.post(
+                endpoint,
+                json={"model": settings.embedding_model, "input": batch, "truncate": False},
+            )
+            response.raise_for_status()
+            try:
+                vectors = _embedding_batch.validate_python(response.json()["embeddings"], strict=True)
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError("Ollama 返回的 embeddings 格式无效") from exc
+            if len(vectors) != len(batch):
+                raise ValueError("Ollama 返回的向量数与输入文本数不一致")
+            dimension = len(embeddings[0]) if embeddings else len(vectors[0])
+            if not dimension or any(len(vector) != dimension for vector in vectors):
+                raise ValueError("Ollama 返回的向量维度不一致或为空")
+            embeddings.extend(vectors)
+
+    return embeddings
 
 
-# ============================================================
-# 统一入口
-# ============================================================
-_EMBED_FN = _embed_dashscope  # 默认云端 API
-
-async def embed_texts(texts: List[str], batch_size: int = 16) -> List[List[float]]:
-    """批量向量化"""
-    all_embs = []
-    for i in range(0, len(texts), batch_size):
-        batch = texts[i:i + batch_size]
-        all_embs.extend(await _EMBED_FN(batch))
-    return all_embs
-
-async def embed_query(query: str) -> List[float]:
-    results = await embed_texts([query])
-    return results[0]
-
-def get_embedding_dimension() -> int:
-    if _EMBED_FN is _embed_dashscope:
-        return 1536  # text-embedding-v2
-    return 1024      # bge-base/large-zh-v1.5
+async def embed_query(query: str) -> list[float]:
+    vector, = await embed_texts([query])
+    return vector

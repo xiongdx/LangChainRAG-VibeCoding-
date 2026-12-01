@@ -1,105 +1,114 @@
-"""ChromaDB 向量存储封装"""
+"""通过 Chroma HTTP 客户端存取向量。"""
 
-import os
-import uuid
+from functools import lru_cache
+
 import chromadb
-from typing import List, Tuple
+from chromadb.api.models.Collection import Collection
 from chromadb.config import Settings as ChromaSettings
+from chromadb.errors import NotFoundError
+from chromadb.utils.batch_utils import create_batches
+
+from .corpus import SearchHit, result_metadata
+from .settings import get_rag_settings
 
 
 class VectorStoreManager:
-    """ChromaDB 向量存储管理器"""
+    def __init__(self) -> None:
+        settings = get_rag_settings()
+        if not settings.chroma_url:
+            raise ValueError("请在 .env 中设置 CHROMA_URL")
 
-    COLLECTION_NAME = "kb_chunks"
-
-    def __init__(self, persist_dir: str = "./data/chromadb"):
-        self.persist_dir = os.path.abspath(persist_dir)
-        os.makedirs(self.persist_dir, exist_ok=True)
-
-        self._client = chromadb.PersistentClient(
-            path=self.persist_dir,
+        self._client = chromadb.HttpClient(
+            host=settings.chroma_url,
             settings=ChromaSettings(anonymized_telemetry=False),
         )
-        self._collection = self._client.get_or_create_collection(
-            name=self.COLLECTION_NAME,
-            metadata={"hnsw:space": "cosine"},
-        )
+        self._name = settings.chroma_collection
+        self._model = settings.embedding_model
+        self._collection: Collection | None = None
+
+    def _use_collection(self, collection: Collection) -> Collection:
+        indexed_model = (collection.metadata or {}).get("embedding_model")
+        if indexed_model and indexed_model != self._model:
+            raise ValueError(f"Chroma 集合 {self._name} 的嵌入模型为 {indexed_model}，请为新模型使用新集合")
+        self._collection = collection
+        return collection
 
     @property
-    def collection(self):
+    def collection(self) -> Collection:
+        if self._collection is None:
+            try:
+                collection = self._client.get_collection(self._name, embedding_function=None)
+            except NotFoundError as exc:
+                raise ValueError(f"Chroma 集合 {self._name} 不存在，请先用 index_corpus 建库") from exc
+            return self._use_collection(collection)
         return self._collection
 
     def add_chunks(
         self,
-        chunk_ids: List[str],
-        embeddings: List[List[float]],
-        documents: List[str],
-        metadatas: List[dict],
+        chunk_ids: list[str],
+        embeddings: list[list[float]],
+        documents: list[str],
+        metadatas: list[dict],
     ) -> None:
-        """批量添加向量"""
+        if not len(chunk_ids) == len(embeddings) == len(documents) == len(metadatas):
+            raise ValueError("ID、向量、正文和元数据的数量必须一致")
         if not chunk_ids:
             return
-        self._collection.add(
+
+        collection = self._collection
+        if collection is None:
+            collection = self._client.get_or_create_collection(
+                name=self._name,
+                configuration={"hnsw": {"space": "cosine"}},
+                metadata={"embedding_model": self._model},
+                embedding_function=None,
+            )
+            self._use_collection(collection)
+
+        for ids, vectors, metadata, texts in create_batches(
+            self._client,
             ids=chunk_ids,
             embeddings=embeddings,
-            documents=documents,
             metadatas=metadatas,
-        )
+            documents=documents,
+        ):
+            collection.upsert(ids=ids, embeddings=vectors, metadatas=metadata, documents=texts)
 
     def search(
         self,
-        query_embedding: List[float],
+        query_embedding: list[float],
         top_k: int = 5,
-        where_filter: dict = None,
-    ) -> List[Tuple[str, str, dict, float]]:
-        """向量相似度检索"""
-        results = self._collection.query(
+        where_filter: dict | None = None,
+    ) -> list[SearchHit]:
+        results = self.collection.query(
             query_embeddings=[query_embedding],
             n_results=top_k,
             where=where_filter,
             include=["documents", "metadatas", "distances"],
         )
+        if not results["ids"] or not results["ids"][0]:
+            return []
 
-        output = []
-        if results["ids"] and results["ids"][0]:
-            for i in range(len(results["ids"][0])):
-                chunk_id = results["ids"][0][i]
-                document = results["documents"][0][i] if results["documents"] else ""
-                metadata = results["metadatas"][0][i] if results["metadatas"] else {}
-                distance = results["distances"][0][i] if results["distances"] else 0.0
-                # 余弦距离转相似度: similarity = 1 - distance (对于归一化向量)
-                score = 1.0 - distance
-                output.append((chunk_id, document, metadata, score))
+        documents = results["documents"]
+        metadatas = results["metadatas"]
+        distances = results["distances"]
+        if documents is None or metadatas is None or distances is None:
+            raise ValueError("Chroma 查询结果缺少正文、元数据或距离")
 
-        return output
+        return [
+            SearchHit(chunk_id, text or "", result_metadata(metadata or {}), 1.0 - distance)
+            for chunk_id, text, metadata, distance in zip(
+                results["ids"][0], documents[0], metadatas[0], distances[0], strict=True,
+            )
+        ]
 
     def delete_by_doc_id(self, doc_id: str) -> None:
-        """删除指定文档的所有向量"""
-        try:
-            self._collection.delete(where={"doc_id": doc_id})
-        except Exception:
-            pass
+        self.collection.delete(where={"doc_id": doc_id})
 
     def count(self) -> int:
-        """返回向量总数"""
-        return self._collection.count()
-
-    def delete_collection(self) -> None:
-        """删除整个集合 (危险操作)"""
-        self._client.delete_collection(self.COLLECTION_NAME)
-        self._collection = self._client.get_or_create_collection(
-            name=self.COLLECTION_NAME,
-            metadata={"hnsw:space": "cosine"},
-        )
+        return self.collection.count()
 
 
-# 全局单例
-_vector_store: VectorStoreManager | None = None
-
-
-def get_vector_store(persist_dir: str = "./data/chromadb") -> VectorStoreManager:
-    """获取向量存储单例"""
-    global _vector_store
-    if _vector_store is None:
-        _vector_store = VectorStoreManager(persist_dir)
-    return _vector_store
+@lru_cache(maxsize=1)
+def get_vector_store() -> VectorStoreManager:
+    return VectorStoreManager()

@@ -224,7 +224,7 @@ async def ask_question(
         history_messages.append({"role": msg.role, "content": msg.content})
 
     # SSE 流式生成
-    from app.rag.rag_chain import retrieve_and_generate
+    from app.agent.rag_chain import retrieve_and_generate
 
     async def generate():
         import time
