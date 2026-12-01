@@ -1,0 +1,15 @@
+{"id": "DEV-001", "question": "杭研院学业奖学金最迟什么时候、以什么方式发？", "answerable": true, "reference_answer": "每年十二月底前，以银行转账方式发至获奖研究生银行账户。", "gold_chunk_ids": ["SCH-017"], "evidence_mode": "all", "expected_action": "answer"}
+{"id": "DEV-002", "question": "各研究所综合测评小组可以只设六个人吗？", "answerable": true, "reference_answer": "不可以。人数应为8人以上的单数，六人不符合规定。", "gold_chunk_ids": ["CMP-007"], "evidence_mode": "all", "expected_action": "answer"}
+{"id": "DEV-003", "question": "全国密码技术竞赛在所给的综合测评赛事表中算哪一级？", "answerable": true, "reference_answer": "省部级。", "gold_chunk_ids": ["SCR-029"], "evidence_mode": "all", "expected_action": "answer"}
+{"id": "DEV-004", "question": "以实践成果申请学位，技术报告和实践成果最晚何时完成认定？", "answerable": true, "reference_answer": "第五学期结束前完成认定，杭州研究院组织专家评审，通过方可申请学位。", "gold_chunk_ids": ["DEG-007"], "evidence_mode": "all", "expected_action": "answer"}
+{"id": "DEV-005", "question": "出差火车票丢了，按试行规定要补哪些材料？", "answerable": true, "reference_answer": "由当事人提供订票或支付记录等相应证明和票据丢失说明，由经费负责人签字并加盖部门章。", "gold_chunk_ids": ["FIN-005"], "evidence_mode": "all", "expected_action": "answer"}
+{"id": "DEV-006", "question": "2025级通过责任担当申请社会实践，需交哪两类材料？", "answerable": true, "reference_answer": "主办方盖章的工作证明，以及含工作详述和个人反思等内容的自我总结。", "gold_chunk_ids": ["CRD-004"], "evidence_mode": "all", "expected_action": "answer"}
+{"id": "DEV-007", "question": "记过处分期限是多少个月？", "answerable": true, "reference_answer": "9个月。", "gold_chunk_ids": ["DIS-043"], "evidence_mode": "all", "expected_action": "answer"}
+{"id": "DEV-008", "question": "新生见面会材料里，退还工位的表单找谁？", "answerable": true, "reference_answer": "联系辅导员。", "gold_chunk_ids": ["SLD-005"], "evidence_mode": "all", "expected_action": "answer"}
+{"id": "DEV-009", "question": "能给我查一下我的学业奖学金到账流水号吗？", "answerable": false, "reference_answer": "资料不含个人账户或银行交易记录。", "gold_chunk_ids": [], "evidence_mode": "none", "expected_action": "refuse"}
+{"id": "DEV-010", "question": "2028年训练营的期末考试安排在哪一间教室？", "answerable": false, "reference_answer": "资料未给出该年度的考试地点。", "gold_chunk_ids": [], "evidence_mode": "none", "expected_action": "refuse"}
+{"id": "DEV-011", "question": "硕士的学业奖学金最多能拿几次，提前毕业后还能继续参评吗？", "answerable": true, "reference_answer": "最多3次。在学制年限内提前毕业，参评资格自动终止。", "gold_chunk_ids": ["SCH-018"], "evidence_mode": "all", "expected_action": "answer"}
+{"id": "DEV-012", "question": "2025级走国情实践路线，调研至少几天，要交什么？", "answerable": true, "reference_answer": "累计至少3天。提交8000字以上实践报告（含问题分析、解决方案和个人反思）、至少3组过程影像或日志，以及相关单位证明。", "gold_chunk_ids": ["CRD-003"], "evidence_mode": "all", "expected_action": "answer"}
+{"id": "DEV-013", "question": "处分调查组能只安排一个人吗？如果调查人员和学生有利害关系怎么办？", "answerable": true, "reference_answer": "调查小组不得少于两人。有利害关系或直接涉及违纪事件的当事人应回避。", "gold_chunk_ids": ["DIS-035"], "evidence_mode": "all", "expected_action": "answer"}
+{"id": "DEV-014", "question": "杭州研究院今年完整的仪器预约时刻表在哪里，周五还能约哪台？", "answerable": false, "reference_answer": "说明现有语料缺少仪器预约时刻表和实时可预约记录。", "gold_chunk_ids": [], "evidence_mode": "none", "expected_action": "refuse"}
+{"id": "DEV-015", "question": "按见面会材料，我每月能领多少度电？", "answerable": false, "reference_answer": "先确认是否为西电学籍，以及是本科或硕士、还是博士。也可列出对应条件与标准后请用户确认。", "gold_chunk_ids": [], "evidence_mode": "none", "expected_action": "clarify"}
