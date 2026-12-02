@@ -21,7 +21,7 @@
 
 ## 本地启动与测试
 
-按 [WSL 本地启动与测试](docs/LOCAL_RUN_AND_TEST.md) 操作，可逐步检查服务、网页问答和拒答。
+第一次克隆项目的协作者，请从 [克隆后运行指南](docs/GETTING_STARTED.md) 开始。个人 WSL 环境的 8001/5174 端口操作见 [WSL 本地启动与测试](docs/LOCAL_RUN_AND_TEST.md)。
 
 ## 快速准备
 
