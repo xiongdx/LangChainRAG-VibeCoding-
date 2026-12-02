@@ -25,6 +25,8 @@ class MessageResponse(BaseModel):
     citations: str
     token_count: int
     created_at: str | None = None
+    refused: bool = False
+    refusal_reason: str | None = None
 
 
 class ConversationResponse(BaseModel):

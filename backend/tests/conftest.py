@@ -12,6 +12,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///:memory:"
 os.environ["JWT_SECRET_KEY"] = "test-secret-key-for-unit-tests-only"
 os.environ["LLM_API_KEY"] = "test-api-key"
+os.environ["LLM_BASE_URL"] = "http://test-llm.invalid/v1"
+os.environ["LLM_MODEL"] = "test-model"
 
 
 @pytest.fixture

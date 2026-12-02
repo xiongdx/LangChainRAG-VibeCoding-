@@ -33,6 +33,12 @@ def _conv_to_response(conv: Conversation) -> ConversationResponse:
 
 
 def _msg_to_response(msg: Message) -> MessageResponse:
+    try:
+        metadata = json.loads(msg.metadata_json or "{}")
+        if not isinstance(metadata, dict):
+            metadata = {}
+    except (TypeError, ValueError):
+        metadata = {}
     return MessageResponse(
         id=msg.id,
         conversation_id=msg.conversation_id,
@@ -41,6 +47,8 @@ def _msg_to_response(msg: Message) -> MessageResponse:
         citations=msg.citations,
         token_count=msg.token_count,
         created_at=msg.created_at.isoformat() if msg.created_at else None,
+        refused=metadata.get("refused") is True,
+        refusal_reason=metadata.get("refusal_reason") if metadata.get("refused") is True else None,
     )
 
 

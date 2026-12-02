@@ -19,6 +19,10 @@
 
 在项目根目录运行 `python corpus/scripts/validate.py` 可以检查原件、片段 ID 和评测引用。清洗细节和重建步骤见 [完整语料说明](corpus/README.md)。
 
+## 本地启动与测试
+
+第一次克隆项目的协作者，请从 [克隆后运行指南](docs/GETTING_STARTED.md) 开始。个人 WSL 环境的 8001/5174 端口操作见 [WSL 本地启动与测试](docs/LOCAL_RUN_AND_TEST.md)。
+
 ## 快速准备
 
 在项目根目录选择一种方式安装依赖，建议使用虚拟环境。
@@ -120,7 +124,7 @@ PY
 
 问答链在生成答案前会调用 `backend/app/agent/refusal.py` 做证据充分性审查。检索命中只表示文本相似；只有候选片段能够直接覆盖问题的关键条件和结论时，才会进入回答模型。资料为空、仅主题相似、只支持部分子问题、适用对象或年份不一致，以及资料没有给出具体名单/金额/日期等情况都会拒答。
 
-拒答仍沿用原 SSE 协议：先发送拒答 `token`，随后在 `metadata` 和 `done` 中返回 `refused: true`、`refusal_reason` 与 `evidence_confidence`，并返回零条引用。前端可直接用 `refused` 展示“证据不足”状态；评测也可据此统计拒答准确率。正常回答的 `metadata.refused` 为 `false`。
+拒答仍沿用原 SSE 协议：先发送拒答 `token`，随后在 `metadata` 和 `done` 中返回 `refused: true`、`refusal_reason` 与 `evidence_confidence`，并返回零条引用。前端会显示“证据不足”及原因；历史消息接口也返回拒答状态，刷新后仍可识别。正常回答的 `metadata.refused` 为 `false`。
 
 相关环境变量：
 
@@ -140,7 +144,7 @@ pytest backend/tests/test_refusal.py -q
 
 ## 接下来
 
-接下来按学校规章问答场景调整 Agent、提示词和前端。
+前端已按研究生规章问答场景重建，开发与构建命令见 [前端说明](frontend/README.md)。后续可根据评测结果继续调整检索、提示词与拒答阈值。
 
 ## 许可证
 
