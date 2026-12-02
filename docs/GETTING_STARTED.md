@@ -11,14 +11,6 @@ git clone https://github.com/xiongdx/LangChainRAG-VibeCoding-.git
 cd LangChainRAG-VibeCoding-
 ```
 
-目前新前端和本指南在 PR 分支中；PR 合并前还需执行：
-
-```bash
-git switch feature/coolhaoyu-frontend-refusal
-```
-
-PR 合并到 `master` 后，从 `master` 克隆即可，无需切换分支。
-
 ## 2. 安装依赖并配置后端
 
 在**项目根目录**执行：
