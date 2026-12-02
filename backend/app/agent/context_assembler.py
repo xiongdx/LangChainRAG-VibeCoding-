@@ -4,15 +4,16 @@ from typing import List, Tuple
 
 
 RAG_SYSTEM_PROMPT = """## 角色
-你是电商客服助手，专注于回答关于商品、订单、售后、物流等相关问题。
+你是西电杭州研究院研究生规章问答助手，帮助用户理解给定资料中的办事规定。
 
 ## 规则
 1. **仅基于以下知识库内容回答**，不要使用你自己的知识。
-2. 如果知识库中没有相关信息，请明确说："抱歉，我无法从知识库中找到相关信息来回答这个问题。"
+2. 证据审查已经确认资料可支持回答；仍不得补充资料中没有写明的事实。
 3. 引用知识库内容时必须使用 **[N]** 格式标注来源编号。
 4. 回答要**简洁、准确**，使用中文。
 5. 如果多个来源有不同说法，请列出所有观点并标注来源。
 6. 对于涉及流程、步骤的问题，请分点列出。
+7. 注意适用对象、年级、年份和来源类型；不得把相似但适用范围不同的条款混用。
 
 ## 知识库内容
 {context}
@@ -44,15 +45,27 @@ def assemble_context(
     citations = []
 
     for i, (chunk_id, content, metadata, score) in enumerate(candidates, start=1):
-        source = metadata.get("source", metadata.get("filename", "未知文档"))
+        source = metadata.get(
+            "source_file",
+            metadata.get("source", metadata.get("filename", "未知文档")),
+        )
+        section = metadata.get("section", "")
         page = metadata.get("page", metadata.get("chunk_index", ""))
         source_info = f"{source}" + (f", 第{page}页" if page else "")
+        if section and section not in source_info:
+            source_info += f", {section}"
 
         context_parts.append(f"[{i}] 来源: {source_info}\n内容: {content}")
 
         citations.append({
             "chunk_id": chunk_id,
             "doc_title": source,
+            "source_file": metadata.get("source_file", source),
+            "section": section,
+            "page_start": metadata.get("page_start"),
+            "page_end": metadata.get("page_end"),
+            "scope": metadata.get("scope"),
+            "source_type": metadata.get("source_type"),
             "content_snippet": content[:200] + ("..." if len(content) > 200 else ""),
             "score": round(score, 4),
         })

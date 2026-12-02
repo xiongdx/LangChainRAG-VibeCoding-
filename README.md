@@ -39,6 +39,25 @@ pip install .
 
 首次配置时，把 [`.env.example`](.env.example) 复制为 `.env`，填入远端 Chroma 和 Ollama 的地址、Ollama 嵌入模型名，以及 LLM 的 API 地址、密钥和模型名。
 
+当前共享检索服务的配置为：
+
+```env
+CHROMA_URL=http://116.62.219.196:8000
+CHROMA_COLLECTION=chunks
+EMBEDDING_BASE_URL=http://116.62.219.196:11434
+EMBEDDING_MODEL=bge-m3
+```
+
+集合已经建好时不需要重新运行建库命令。完整问答和后端拒答仍必须配置 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL`；三项为空只能使用本地稀疏检索，不能完成答案生成。
+
+启动后可检查所有依赖：
+
+```bash
+curl http://localhost:8000/health/ready
+```
+
+返回 `ready` 表示 BM25、Chroma、Ollama 模型和 LLM 配置均可用；返回 `degraded` 时，响应中的 `components` 会指出具体故障。远程端口连接被拒绝时，请检查服务是否监听 `0.0.0.0`、容器端口映射、云安全组和系统防火墙。不要把 Chroma/Ollama 无限制暴露到公网，建议仅允许组员 IP 或通过内网/VPN 访问。
+
 ## 使用 RAG
 
 以下命令在项目根目录执行。用 pip 安装依赖时，去掉命令开头的 `uv run`。
@@ -94,6 +113,30 @@ PY
 | `hybrid_search` | 用 RRF 合并两路排名。现有问答链调用这个入口。|
 
 三个函数都返回 `SearchHit` 列表，每条有 `chunk_id`、`text`、`metadata` 和 `score`。Agent 用 `text` 作为回答依据，用 `metadata` 中的 [出处字段](#语料与评测) 生成引用。
+
+混合检索在单路故障时会自动退化为仍可用的一路；只有稠密和稀疏两路都失败时才返回明确错误。
+
+### 后端拒答
+
+问答链在生成答案前会调用 `backend/app/agent/refusal.py` 做证据充分性审查。检索命中只表示文本相似；只有候选片段能够直接覆盖问题的关键条件和结论时，才会进入回答模型。资料为空、仅主题相似、只支持部分子问题、适用对象或年份不一致，以及资料没有给出具体名单/金额/日期等情况都会拒答。
+
+拒答仍沿用原 SSE 协议：先发送拒答 `token`，随后在 `metadata` 和 `done` 中返回 `refused: true`、`refusal_reason` 与 `evidence_confidence`，并返回零条引用。前端可直接用 `refused` 展示“证据不足”状态；评测也可据此统计拒答准确率。正常回答的 `metadata.refused` 为 `false`。
+
+相关环境变量：
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `REFUSAL_ENABLED` | `true` | 是否启用生成前证据审查。 |
+| `REFUSAL_FAIL_CLOSED` | `true` | 审查异常时是否安全拒答；生产环境建议保持开启。 |
+| `REFUSAL_JUDGE_MAX_TOKENS` | `512` | 审查器最大输出 token。 |
+| `REFUSAL_MAX_EVIDENCE_CHARS` | `12000` | 送入审查器的候选证据最大字符数。 |
+| `REFUSAL_ANSWER` | 见 `.env.example` | 可覆盖面向用户的拒答文案。 |
+
+离线验证（不调用 LLM、Chroma 或 Ollama）：
+
+```bash
+pytest backend/tests/test_refusal.py -q
+```
 
 ## 接下来
 

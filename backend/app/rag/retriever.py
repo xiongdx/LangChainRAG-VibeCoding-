@@ -49,9 +49,21 @@ async def sparse_search(query: str, top_k: int = 10, category_filter: str | None
 
 
 async def hybrid_search(query: str, top_k: int = 10, category_filter: str | None = None) -> list[SearchHit]:
-    """并行检索两路证据，按片段 ID 融合名次。"""
+    """并行检索两路证据，单路故障时降级，双路故障时明确报错。"""
     dense, sparse = await asyncio.gather(
         dense_search(query, top_k, category_filter),
         sparse_search(query, top_k, category_filter),
+        return_exceptions=True,
     )
+
+    failures = []
+    if isinstance(dense, Exception):
+        failures.append(f"dense={type(dense).__name__}: {dense}")
+        dense = []
+    if isinstance(sparse, Exception):
+        failures.append(f"sparse={type(sparse).__name__}: {sparse}")
+        sparse = []
+    if len(failures) == 2:
+        raise RuntimeError("稠密和稀疏检索均不可用；" + "；".join(failures))
+
     return _rrf_fusion(dense, sparse)[:top_k]

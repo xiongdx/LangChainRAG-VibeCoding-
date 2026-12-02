@@ -1,7 +1,7 @@
 """FastAPI 应用入口"""
 
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.core.database import init_db, close_db
@@ -32,8 +32,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="RAG 企业级知识库问答系统",
-    description="基于 LangChain + 阿里云百炼的电商知识库 RAG 问答系统",
+    title="西电杭州研究院规章问答系统",
+    description="基于 LangChain 的研究生规章 RAG 问答系统",
     version="1.0.0",
     lifespan=lifespan,
     docs_url="/docs",
@@ -59,7 +59,7 @@ app.add_middleware(TimingMiddleware)
 app.add_middleware(
     RateLimitMiddleware,
     requests_per_minute=200,
-    exempt_paths=["/health", "/docs", "/openapi.json"],
+    exempt_paths=["/health", "/health/ready", "/docs", "/openapi.json"],
 )
 
 
@@ -68,6 +68,17 @@ app.add_middleware(
 @app.get("/health")
 async def health_check():
     return {"status": "ok", "version": "1.0.0"}
+
+
+@app.get("/health/ready")
+async def readiness_check(response: Response):
+    """检查 BM25、Chroma、Ollama 和 LLM 配置是否可支持完整问答。"""
+    from app.core.readiness import check_readiness
+
+    result = await check_readiness()
+    if result["status"] != "ready":
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    return result
 
 
 # 懒加载路由 — 避免循环导入

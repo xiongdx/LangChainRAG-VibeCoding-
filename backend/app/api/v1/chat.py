@@ -274,6 +274,11 @@ async def ask_question(
                         "message_id": str(assistant_msg.id),
                         "total_tokens": len(full_answer),
                         "conversation_id": conv_id,
+                        "refused": bool(event_data.get("refused", metadata_info.get("refused", False))),
+                        "refusal_reason": event_data.get(
+                            "refusal_reason",
+                            metadata_info.get("refusal_reason"),
+                        ),
                     }, ensure_ascii=False)
                     yield f"event: done\ndata: {done_data}\n\n"
 

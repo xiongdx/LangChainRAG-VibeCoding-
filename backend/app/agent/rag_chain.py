@@ -1,8 +1,7 @@
-"""RAG 核心链 — 编排完整的检索增强生成流程"""
+"""RAG 核心链 — 编排检索、证据审查和回答生成流程。"""
 
 import asyncio
-import json
-from typing import AsyncIterator, Tuple, List
+from typing import AsyncIterator, Tuple
 from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
@@ -11,6 +10,7 @@ from app.rag import hybrid_search
 
 from .context_assembler import assemble_context
 from .query_rewriter import rewrite_query
+from .refusal import assess_evidence, select_relevant_candidates
 
 settings = get_settings()
 
@@ -42,6 +42,15 @@ async def retrieve_and_generate(
         ("error", {"message": "..."})
     """
     try:
+        if not settings.llm_configured:
+            yield ("error", {
+                "message": (
+                    "LLM 未配置，无法执行问答和证据审查。"
+                    "请在根目录 .env 中填写 LLM_BASE_URL、LLM_API_KEY 和 LLM_MODEL。"
+                )
+            })
+            return
+
         # Step 1: 查询改写
         query_variants = await rewrite_query(question)
 
@@ -65,10 +74,47 @@ async def retrieve_and_generate(
         # reranked = await rerank(...)
         reranked = all_candidates[:settings.rerank_top_k]
 
-        # Step 4: 上下文组装
+        # Step 4: 证据充分性闸门。检索命中只代表相似，不能直接证明问题可答。
+        if settings.refusal_enabled:
+            assessment = await assess_evidence(question, reranked)
+        else:
+            from .refusal import EvidenceAssessment
+
+            assessment = EvidenceAssessment(
+                True,
+                1.0,
+                "证据审查已关闭",
+                tuple(candidate[0] for candidate in reranked),
+            )
+
+        if not assessment.can_answer:
+            refusal_answer = settings.refusal_answer
+            yield ("token", {"token": refusal_answer})
+            yield ("metadata", {
+                "retrieval_count": len(all_candidates),
+                "rerank_count": len(reranked),
+                "query_variants": len(query_variants),
+                "citations_count": 0,
+                "refused": True,
+                "refusal_reason": assessment.reason,
+                "evidence_confidence": assessment.confidence,
+            })
+            yield ("done", {
+                "answer": refusal_answer,
+                "citations": [],
+                "refused": True,
+                "refusal_reason": assessment.reason,
+                "evidence_confidence": assessment.confidence,
+            })
+            return
+
+        # 审查器指出的相关片段才允许进入 Prompt 和引用，避免把无关 Top-K 当依据。
+        reranked = select_relevant_candidates(reranked, assessment)
+
+        # Step 5: 上下文组装
         prompt_template, citations = assemble_context(reranked, history_messages)
 
-        # Step 5: 流式 LLM 生成
+        # Step 6: 流式 LLM 生成
         llm = _get_llm(streaming=True)
         prompt = ChatPromptTemplate.from_messages([
             ("system", prompt_template),
@@ -92,11 +138,15 @@ async def retrieve_and_generate(
             "rerank_count": len(reranked),
             "query_variants": len(query_variants),
             "citations_count": len(citations),
+            "refused": False,
+            "refusal_reason": assessment.reason,
+            "evidence_confidence": assessment.confidence,
         })
 
         yield ("done", {
             "answer": full_answer,
             "citations": citations,
+            "refused": False,
         })
 
     except Exception as e:

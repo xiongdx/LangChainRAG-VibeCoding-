@@ -2,7 +2,6 @@
 
 from pydantic_settings import BaseSettings
 from functools import lru_cache
-import os
 
 
 class Settings(BaseSettings):
@@ -47,6 +46,16 @@ class Settings(BaseSettings):
     rerank_top_k: int = 5
     rerank_min_score: float = 0.3
 
+    # ==================== Refusal / Evidence Gate ====================
+    refusal_enabled: bool = True
+    refusal_fail_closed: bool = True
+    refusal_judge_max_tokens: int = 512
+    refusal_max_evidence_chars: int = 12000
+    refusal_answer: str = (
+        "抱歉，现有知识库资料中缺少足够证据，无法可靠回答这个问题。"
+        "你可以补充适用对象、年份或具体制度名称后再试。"
+    )
+
     model_config = {
         "env_file": ".env",
         "env_file_encoding": "utf-8",
@@ -57,6 +66,14 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",")]
+
+    @property
+    def llm_configured(self) -> bool:
+        """排除空值和仓库示例占位符，供就绪检查与错误提示使用。"""
+        values = (self.llm_base_url.strip(), self.llm_api_key.strip(), self.llm_model.strip())
+        if not all(values) or not values[0].startswith(("http://", "https://")):
+            return False
+        return not any(value.casefold().startswith("your-") for value in values)
 
 
 @lru_cache()

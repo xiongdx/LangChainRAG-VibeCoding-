@@ -18,18 +18,19 @@ def _get_llm() -> ChatOpenAI:
     )
 
 
-QUERY_REWRITE_SYSTEM = """你是一个电商领域的查询改写专家。用户会输入关于商品、订单、售后等方面的问题。
-请将用户的问题改写为2-3个更精确的检索查询变体，以便在知识库中更准确地找到相关内容。
+QUERY_REWRITE_SYSTEM = """你是西电杭州研究院研究生规章知识库的查询改写器。知识库涵盖毕业与学位、综合测评、科研与实践活动、学业奖学金、财务报销、违纪处分等主题。
+请将用户的问题改写为更精确的检索查询，以便在规章、通知和说明材料中找到直接证据。
 
 改写规则：
 1. 保留原始问题的核心意图
-2. 补充可能的同义词和相关术语
+2. 补充制度中的正式术语和必要同义词
 3. 将口语化表达转为正式表达
 4. 拆分复合问题为多个单一问题
-5. 电商场景下，适当增加"商品"、"订单"、"售后"等领域词
+5. 保留问题中的年级、年份、培养层次、奖项等级等适用条件，不得自行添加条件
+6. 不要回答问题，也不要臆造制度名称、金额、比例、日期或流程
 
 请只输出 JSON 格式，不要有其他内容：
-{"variants": ["改写查询1", "改写查询2", "改写查询3"]}"""
+{"variants": ["改写查询1", "改写查询2"]}"""
 
 
 async def rewrite_query(query: str) -> list[str]:
@@ -41,14 +42,13 @@ async def rewrite_query(query: str) -> list[str]:
     Returns:
         改写后的查询变体列表 (包含原始问题)
     """
-    llm = _get_llm()
-
     messages = [
         {"role": "system", "content": QUERY_REWRITE_SYSTEM},
         {"role": "user", "content": f"请改写以下查询: {query}"},
     ]
 
     try:
+        llm = _get_llm()
         response = await llm.ainvoke(messages)
         content = response.content.strip()
 
@@ -59,8 +59,16 @@ async def rewrite_query(query: str) -> list[str]:
             content = content.split("```")[1].split("```")[0]
 
         data = json.loads(content)
-        variants = data.get("variants", [query])
-        return variants if variants else [query]
+        variants = data.get("variants", [])
+        if not isinstance(variants, list):
+            return [query]
+
+        # 原问题始终参与检索；模型改写只能补充，不能替换用户条件。
+        normalized = [query]
+        for variant in variants:
+            if isinstance(variant, str) and variant.strip() and variant.strip() not in normalized:
+                normalized.append(variant.strip())
+        return normalized[:3]
     except Exception:
         # 改写失败时返回原始查询
         return [query]

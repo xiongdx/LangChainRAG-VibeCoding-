@@ -210,3 +210,84 @@ class TestHybridRetriever:
         assert _rrf_fusion([], []) == []
         merged = _rrf_fusion([("a", "c", {}, 0.9)], [])
         assert len(merged) == 1
+
+    @pytest.mark.asyncio
+    async def test_hybrid_falls_back_to_sparse(self, monkeypatch):
+        import app.rag.retriever as retriever
+
+        async def broken_dense(*args, **kwargs):
+            raise ConnectionError("Ollama unavailable")
+
+        async def working_sparse(*args, **kwargs):
+            return [("SCH-010", "奖学金标准", {}, 12.0)]
+
+        monkeypatch.setattr(retriever, "dense_search", broken_dense)
+        monkeypatch.setattr(retriever, "sparse_search", working_sparse)
+
+        hits = await retriever.hybrid_search("奖学金", top_k=5)
+
+        assert [hit.chunk_id for hit in hits] == ["SCH-010"]
+
+    @pytest.mark.asyncio
+    async def test_hybrid_falls_back_to_dense(self, monkeypatch):
+        import app.rag.retriever as retriever
+
+        async def working_dense(*args, **kwargs):
+            return [("DEG-007", "学位申请", {}, 0.8)]
+
+        async def broken_sparse(*args, **kwargs):
+            raise ValueError("corpus unavailable")
+
+        monkeypatch.setattr(retriever, "dense_search", working_dense)
+        monkeypatch.setattr(retriever, "sparse_search", broken_sparse)
+
+        hits = await retriever.hybrid_search("学位", top_k=5)
+
+        assert [hit.chunk_id for hit in hits] == ["DEG-007"]
+
+    @pytest.mark.asyncio
+    async def test_hybrid_reports_when_both_routes_fail(self, monkeypatch):
+        import app.rag.retriever as retriever
+
+        async def broken(*args, **kwargs):
+            raise ConnectionError("unavailable")
+
+        monkeypatch.setattr(retriever, "dense_search", broken)
+        monkeypatch.setattr(retriever, "sparse_search", broken)
+
+        with pytest.raises(RuntimeError, match="稠密和稀疏检索均不可用"):
+            await retriever.hybrid_search("问题", top_k=5)
+
+
+class TestQueryRewriter:
+    @pytest.mark.asyncio
+    async def test_original_question_is_always_preserved(self, monkeypatch):
+        from types import SimpleNamespace
+        import app.agent.query_rewriter as rewriter
+
+        class FakeLLM:
+            async def ainvoke(self, messages):
+                return SimpleNamespace(content='{"variants": ["正式改写", "正式改写", ""]}')
+
+        monkeypatch.setattr(rewriter, "_get_llm", lambda: FakeLLM())
+
+        variants = await rewriter.rewrite_query("原始问题")
+
+        assert variants == ["原始问题", "正式改写"]
+
+    def test_prompt_uses_graduate_affairs_domain(self):
+        from app.agent.query_rewriter import QUERY_REWRITE_SYSTEM
+
+        assert "研究生规章" in QUERY_REWRITE_SYSTEM
+        assert "电商" not in QUERY_REWRITE_SYSTEM
+
+    @pytest.mark.asyncio
+    async def test_llm_construction_failure_falls_back_to_original(self, monkeypatch):
+        import app.agent.query_rewriter as rewriter
+
+        def broken_llm():
+            raise ValueError("LLM 未配置")
+
+        monkeypatch.setattr(rewriter, "_get_llm", broken_llm)
+
+        assert await rewriter.rewrite_query("原始问题") == ["原始问题"]
