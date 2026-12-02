@@ -229,3 +229,5 @@ async def test_ask_endpoint_streams_and_persists_refusal(client, admin_token, mo
     assert [message["role"] for message in messages] == ["user", "assistant"]
     assert messages[1]["content"] == refusal_answer
     assert messages[1]["citations"] == "[]"
+    assert messages[1]["refused"] is True
+    assert messages[1]["refusal_reason"] == refusal_reason

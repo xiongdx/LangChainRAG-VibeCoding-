@@ -1,32 +1,24 @@
-# React + TypeScript + Vite
+# 研究生规章问答前端
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React + TypeScript + Vite 实现的校规问答界面，覆盖登录注册、流式问答、来源查看、拒答提示、会话历史、管理员知识库管理和个人设置。
 
-Currently, two official plugins are available:
+## 本地运行
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+先启动后端，再在 `frontend` 目录执行：
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm ci
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+开发服务器默认在 `http://127.0.0.1:5173`。前端默认调用 `http://127.0.0.1:8000/api/v1`；其他地址可复制 `.env.example` 为 `.env.local` 并修改 `VITE_API_BASE_URL`。
+
+## 检查
+
+```bash
+npm run test
+npm run lint
+npm run build
+```
+
+前端的拒答状态来自问答 SSE 的 `metadata` / `done` 事件；重新打开对话时由历史消息接口返回。没有配置 LLM 或远端检索服务时，完整问答不能运行。

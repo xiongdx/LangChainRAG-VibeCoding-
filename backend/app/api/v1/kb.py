@@ -4,6 +4,7 @@ import os
 import uuid
 import hashlib
 import asyncio
+from pathlib import PurePosixPath
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
@@ -11,10 +12,15 @@ from app.core.database import get_db
 from app.models.user import User
 from app.models.kb_document import KBDocument
 from app.models.kb_chunk import KBChunk
-from app.schemas.kb import DocumentResponse, DocumentListResponse, KBStatsResponse
+from app.schemas.kb import (
+    DocumentResponse, DocumentListResponse, KBStatsResponse,
+    RemoteDocumentResponse, RemoteKBOverviewResponse,
+)
 from app.dependencies import require_admin
 from app.config import get_settings
 from app.services.kb_ingestion_service import ingest_document
+from app.rag import vector_store
+from app.rag.settings import get_rag_settings
 
 settings = get_settings()
 router = APIRouter()
@@ -228,4 +234,62 @@ async def get_stats(
         by_status=by_status,
         by_category={},
         total_vectors=total_chunks,
+    )
+
+
+@router.get("/remote-overview", response_model=RemoteKBOverviewResponse)
+async def remote_overview(admin: User = Depends(require_admin)):
+    """只读汇总共享 Chroma 集合中的资料和向量。"""
+
+    def read_collection():
+        store = vector_store.get_vector_store()
+        rows = store.collection.get(include=["metadatas"])
+        return store.count(), rows
+
+    try:
+        total_vectors, rows = await asyncio.wait_for(
+            asyncio.to_thread(read_collection), timeout=12
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="远端 Chroma 暂时不可用，请稍后重试",
+        ) from exc
+
+    ids = rows["ids"]
+    metadatas = rows.get("metadatas") or []
+    sources: dict[str, RemoteDocumentResponse] = {}
+    for index, chunk_id in enumerate(ids):
+        metadata = metadatas[index] if index < len(metadatas) else None
+        metadata = metadata or {}
+        source_file = str(
+            metadata.get("source_file")
+            or metadata.get("filename")
+            or metadata.get("source")
+            or ""
+        )
+        doc_id = str(metadata.get("doc_id") or source_file or chunk_id)
+        name = PurePosixPath(source_file).name if source_file else doc_id
+        title = str(metadata.get("title") or PurePosixPath(name).stem)
+        source_type = str(
+            metadata.get("source_type")
+            or PurePosixPath(name).suffix.lstrip(".")
+            or "未知"
+        )
+        if doc_id not in sources:
+            sources[doc_id] = RemoteDocumentResponse(
+                id=doc_id,
+                title=title,
+                source_file=source_file or name,
+                source_type=source_type,
+                chunk_count=0,
+            )
+        sources[doc_id].chunk_count += 1
+
+    return RemoteKBOverviewResponse(
+        collection=get_rag_settings().chroma_collection,
+        total_docs=len(sources),
+        total_chunks=len(ids),
+        total_vectors=total_vectors,
+        items=sorted(sources.values(), key=lambda item: item.title),
     )
