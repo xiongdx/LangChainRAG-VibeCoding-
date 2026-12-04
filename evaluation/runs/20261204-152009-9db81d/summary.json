@@ -1,0 +1,36 @@
+{
+  "mode": "retrieval",
+  "split": "dev",
+  "test_count": 15,
+  "complete": true,
+  "results": {
+    "keyword": {
+      "status": "complete",
+      "completed": 15,
+      "answerable_count": 11,
+      "recall@5": 1.0,
+      "mrr@5": 0.8257575757575758,
+      "all_evidence@5": 1,
+      "median_retrieval_ms": 1.0529000001042732
+    },
+    "vector": {
+      "status": "complete",
+      "completed": 15,
+      "answerable_count": 11,
+      "recall@5": 1.0,
+      "mrr@5": 0.9318181818181818,
+      "all_evidence@5": 1,
+      "median_retrieval_ms": 829.2121000004045
+    },
+    "hybrid": {
+      "status": "complete",
+      "completed": 15,
+      "answerable_count": 11,
+      "recall@5": 1.0,
+      "mrr@5": 0.9318181818181818,
+      "all_evidence@5": 1,
+      "median_retrieval_ms": 847.4280000000363
+    }
+  },
+  "top_k": 5
+}

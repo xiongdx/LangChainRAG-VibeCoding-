@@ -1,0 +1,35 @@
+{
+  "mode": "retrieval",
+  "test_count": 65,
+  "complete": true,
+  "results": {
+    "keyword": {
+      "status": "complete",
+      "completed": 65,
+      "answerable_count": 55,
+      "recall@5": 0.9818181818181818,
+      "mrr@5": 0.9590909090909091,
+      "all_evidence@5": 0.9636363636363636,
+      "median_retrieval_ms": 1.2120999999751803
+    },
+    "vector": {
+      "status": "complete",
+      "completed": 65,
+      "answerable_count": 55,
+      "recall@5": 0.9363636363636364,
+      "mrr@5": 0.9027272727272727,
+      "all_evidence@5": 0.8909090909090909,
+      "median_retrieval_ms": 836.1411000000771
+    },
+    "hybrid": {
+      "status": "complete",
+      "completed": 65,
+      "answerable_count": 55,
+      "recall@5": 0.990909090909091,
+      "mrr@5": 0.9272727272727272,
+      "all_evidence@5": 0.9818181818181818,
+      "median_retrieval_ms": 825.4514999998719
+    }
+  },
+  "top_k": 5
+}
