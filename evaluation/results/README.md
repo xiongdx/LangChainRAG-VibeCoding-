@@ -46,12 +46,13 @@
 
 ## 实跑记录
 
-| 运行 | `data/evaluation-runs/` 下的目录 | 主要文件 |
+| 运行 | `evaluation/runs/` 下的目录 | 主要文件 |
 |---|---|---|
-| 测试集检索 | `20261204-145401-96e8f3` | `predictions.jsonl` |
-| 测试集问答 | `20261204-145616-7f30d5` | `answers.jsonl` |
-| 开发集检索 | `20261204-152009-9db81d` | `predictions.jsonl` |
-| 开发集问答 | `20261204-152042-e2bdad` | `answers.jsonl` |
-| 合并 | `20261204-combined-80` | `questions.jsonl`、`predictions.jsonl`、`answers.jsonl`、`metrics.json` |
+| 测试集检索 | [20261204-145401-96e8f3](../runs/20261204-145401-96e8f3/) | [predictions.jsonl](../runs/20261204-145401-96e8f3/predictions.jsonl) |
+| 测试集问答 | [20261204-145616-7f30d5](../runs/20261204-145616-7f30d5/) | [answers.jsonl](../runs/20261204-145616-7f30d5/answers.jsonl) |
+| 开发集检索 | [20261204-152009-9db81d](../runs/20261204-152009-9db81d/) | [predictions.jsonl](../runs/20261204-152009-9db81d/predictions.jsonl) |
+| 开发集问答 | [20261204-152042-e2bdad](../runs/20261204-152042-e2bdad/) | [answers.jsonl](../runs/20261204-152042-e2bdad/answers.jsonl) |
+| 合并 | [20261204-combined-80](../runs/20261204-combined-80/) | [题集](../runs/20261204-combined-80/questions.jsonl)、[检索](../runs/20261204-combined-80/predictions.jsonl)、[问答](../runs/20261204-combined-80/answers.jsonl)、[指标](../runs/20261204-combined-80/metrics.json) |
 
-[机器可读指标](metrics.json)和[逐题判分](qa_review.jsonl)随本报告保存。上表中的原始输出位于本机运行目录，判分依据和计算口径见 [评测说明](../README.md)。
+
+[机器可读指标](metrics.json)和[逐题判分](qa_review.jsonl)随本报告保存。判分依据和计算口径见 [评测说明](../README.md)。
