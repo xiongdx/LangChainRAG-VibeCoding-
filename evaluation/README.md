@@ -26,7 +26,7 @@ python evaluation/run_testset.py --mode qa
 - 第一条对全部 80 道题跑三种检索，第二条跑完整问答。只跑开发集或测试集时，加 `--split dev` 或 `--split test`。
 - `retrieval` 用固定的 `K=5` 对比三种方案，输出包含题号、方案名、按顺序排列的片段 ID 和耗时的 `predictions.jsonl`。只测关键词可以用 `--mode keyword`。
 - `qa` 每题独立调用默认问答链，输出 `answers.jsonl`，记录回答、引用、拒答状态和问答链耗时。生成和证据审查会调用已配置的大模型。
-- 每轮实跑保存在 `data/evaluation-runs/` 下，`summary.json` 记录状态。远端未就绪时会标记跳过。
+-  每轮实跑保存在 `evaluation/runs/` 下，`summary.json` 记录状态。远端未就绪时会标记跳过。已有记录见 [结果报告](results/README.md#实跑记录)
 
 ## 逐题判分
 
