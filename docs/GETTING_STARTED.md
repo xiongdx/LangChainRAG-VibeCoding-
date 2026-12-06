@@ -42,8 +42,14 @@ python3 -c 'import secrets; print(secrets.token_urlsafe(48))'
 
 开两个终端，均先进入项目根目录。终端 A 启动后端：
 
+**Linux命令**
 ```bash
 PYTHONPATH=backend .venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+**Win命令**
+```bash
+$env:PYTHONPATH = "backend"; .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
 启动时会自动创建 `data/rag_system.db` 及数据库表。这个 SQLite 只保存**这台电脑**上的网站账号、对话和本机上传记录；它不会从 GitHub 下载，也不是远端 Chroma 向量库。
