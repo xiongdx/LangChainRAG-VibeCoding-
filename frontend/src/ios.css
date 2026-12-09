@@ -278,6 +278,19 @@ body { color: var(--ink); }
   color: #8f6336; line-height: 1.6;
 }
 .refusal-note strong { color: #a16c28; }
+.clarification-note {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 14px 16px; border: 1px solid rgba(31, 133, 128, .24); border-radius: 15px;
+  background: rgba(226, 247, 242, .72); color: var(--ink); line-height: 1.55;
+}
+.clarification-note > div { display: grid; gap: 3px; }
+.clarification-note strong { color: var(--tint-deep); }
+.clarification-note span, .clarification-note small { color: var(--muted); }
+.clarification-note button {
+  flex: 0 0 auto; min-height: 36px; padding: 0 13px; border: 1px solid rgba(28, 141, 135, .28);
+  border-radius: 11px; background: var(--surface-strong); color: var(--tint-deep); font-weight: 680;
+}
+.clarification-note button:hover { border-color: var(--tint); box-shadow: 0 4px 12px rgba(20, 100, 98, .1); }
 .sources { border: 0; }
 .sources-heading { color: var(--muted); }
 .sources-heading span { color: var(--quiet); }
@@ -431,6 +444,7 @@ body { color: var(--ink); }
   .message.user .message-avatar { background: #365b60; color: #c6e5e2; }
   .refusal-note { background: rgba(139, 94, 35, .17); color: #e5bc80; border-color: rgba(221, 165, 91, .36); }
   .refusal-note strong { color: #f0c383; }
+  .clarification-note { background: rgba(42, 113, 105, .2); border-color: rgba(119, 211, 198, .28); }
   .notice.error { background: rgba(160, 63, 48, .2); border-color: rgba(215, 102, 83, .38); color: #f5a394; }
   .notice.success { background: rgba(37, 119, 80, .2); border-color: rgba(70, 171, 117, .34); color: #9cdbb3; }
   .file-drop { background: rgba(34, 106, 94, .14); }

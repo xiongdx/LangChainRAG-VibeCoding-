@@ -285,6 +285,8 @@ class TestQueryRewriter:
     async def test_llm_construction_failure_falls_back_to_original(self, monkeypatch):
         import app.agent.query_rewriter as rewriter
 
+        rewriter._QUERY_CACHE.clear()
+
         def broken_llm():
             raise ValueError("LLM 未配置")
 

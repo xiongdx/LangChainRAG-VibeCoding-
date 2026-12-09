@@ -7,9 +7,11 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import re
+from collections import OrderedDict
 from dataclasses import dataclass
-from typing import Any, Sequence
+from typing import Any, Literal, Sequence
 
 from langchain_openai import ChatOpenAI
 
@@ -23,19 +25,26 @@ DEFAULT_REFUSAL_ANSWER = (
     "你可以补充适用对象、年份或具体制度名称后再试。"
 )
 
-EVIDENCE_JUDGE_SYSTEM = """你是研究生规章问答系统的证据审查器，只判断给定资料能否支持回答，不负责回答问题。
+EVIDENCE_JUDGE_SYSTEM = """你是研究生规章问答系统的证据审查器，只判断下一步应当回答、追问还是拒答，不负责回答问题。
 
 判定规则：
-1. 只有当证据直接支持问题中所有关键条件和结论时，can_answer 才能为 true。
-2. 不得使用常识、记忆或推测补齐资料没有写明的信息。
-3. 涉及“今年/当前/最新”、具体名单、具体日期、金额、比例、资格或流程时，证据必须明确给出相应信息。
-4. 仅主题相似、只支持部分子问题、适用对象或年份不一致，均应判定为 false。
-5. “资料没有证据”不等于“现实中不存在”，reason 只能说明资料是否充分。
-6. relevant_chunk_ids 只能填写下方候选证据中出现的片段编号。
+1. action 只能为 answer、clarify、refuse。
+2. 证据直接支持问题中所有关键条件和结论时选择 answer。
+3. 资料可能支持回答，但缺少年级、年份、培养层次、身份或事项类别等用户条件，且补充该条件后即可继续时选择 clarify；给出一个具体、可直接回答的 clarification_question。
+4. 资料本身缺少答案、查询个人记录或超出知识库范围时选择 refuse。不得把资料缺失伪装成追问。
+5. 不得使用常识、记忆或推测补齐资料没有写明的信息。
+6. 涉及“今年/当前/最新”、具体名单、具体日期、金额、比例、资格或流程时，证据必须明确给出相应信息。
+7. 仅主题相似、只支持部分子问题、适用对象或年份不一致，不能选择 answer。
+8. “资料没有证据”不等于“现实中不存在”，reason 只能说明资料是否充分。
+9. relevant_chunk_ids 只能填写下方候选证据中出现的片段编号。
 
 只输出一个 JSON 对象，不要使用 Markdown：
-{"can_answer": true, "confidence": 0.0, "reason": "简短理由", "relevant_chunk_ids": ["片段编号"]}
+{"action": "answer", "confidence": 0.0, "reason": "简短理由", "relevant_chunk_ids": ["片段编号"], "clarification_question": null, "missing_fields": []}
 """
+
+EvidenceAction = Literal["answer", "clarify", "refuse"]
+_ASSESSMENT_CACHE: OrderedDict[str, "EvidenceAssessment"] = OrderedDict()
+_ASSESSMENT_CACHE_MAX = 256
 
 
 @dataclass(frozen=True)
@@ -46,6 +55,34 @@ class EvidenceAssessment:
     confidence: float
     reason: str
     relevant_chunk_ids: tuple[str, ...] = ()
+    action: EvidenceAction | None = None
+    clarification_question: str | None = None
+    missing_fields: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        # Keep the old constructor compatible while making the action explicit.
+        if self.action is None:
+            object.__setattr__(self, "action", "answer" if self.can_answer else "refuse")
+
+
+def _cache_key(question: str, candidates: Sequence[Candidate]) -> str:
+    evidence = "\n".join(f"{item[0]}\0{item[1]}" for item in candidates)
+    payload = f"{question.strip()}\n{evidence}".encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _cache_get(key: str) -> EvidenceAssessment | None:
+    assessment = _ASSESSMENT_CACHE.get(key)
+    if assessment is not None:
+        _ASSESSMENT_CACHE.move_to_end(key)
+    return assessment
+
+
+def _cache_put(key: str, assessment: EvidenceAssessment) -> None:
+    _ASSESSMENT_CACHE[key] = assessment
+    _ASSESSMENT_CACHE.move_to_end(key)
+    while len(_ASSESSMENT_CACHE) > _ASSESSMENT_CACHE_MAX:
+        _ASSESSMENT_CACHE.popitem(last=False)
 
 
 def _get_judge_llm() -> ChatOpenAI:
@@ -142,6 +179,14 @@ async def assess_evidence(
     if not candidates:
         return EvidenceAssessment(False, 1.0, "未检索到可用证据")
 
+    # Production calls are cached by the exact question and evidence snapshot. This removes
+    # repeated LLM classification drift without hiding retrieval changes.
+    cache_key = _cache_key(question, candidates)
+    if llm is None:
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
+
     evidence = _format_candidates(candidates, settings.refusal_max_evidence_chars)
     messages = [
         {"role": "system", "content": EVIDENCE_JUDGE_SYSTEM},
@@ -154,7 +199,12 @@ async def assess_evidence(
     try:
         response = await (llm or _get_judge_llm()).ainvoke(messages)
         data = _parse_json_object(_response_text(response))
-        can_answer = _coerce_bool(data.get("can_answer"))
+        raw_action = str(data.get("action") or "").strip().lower()
+        if raw_action not in {"answer", "clarify", "refuse"}:
+            # Backwards compatibility with an older judge prompt/provider response.
+            raw_action = "answer" if _coerce_bool(data.get("can_answer")) else "refuse"
+        action: EvidenceAction = raw_action  # type: ignore[assignment]
+        can_answer = action == "answer"
         confidence = max(0.0, min(1.0, float(data.get("confidence", 0.0))))
         reason = str(data.get("reason") or "证据审查器未给出理由").strip()[:300]
 
@@ -168,11 +218,35 @@ async def assess_evidence(
             if chunk_id in valid_ids
         )
 
+        clarification_question = None
+        missing_fields: tuple[str, ...] = ()
+        if action == "clarify":
+            clarification_question = str(data.get("clarification_question") or "").strip()[:300]
+            raw_fields = data.get("missing_fields") or []
+            if isinstance(raw_fields, list):
+                missing_fields = tuple(
+                    item for item in dict.fromkeys(str(value).strip() for value in raw_fields) if item
+                )[:8]
+            if not clarification_question:
+                action = "refuse"
+                reason = "证据审查器要求追问，但未给出具体问题"
+
         # 声称可答却没有指出任何证据时不放行，避免无依据生成。
         if can_answer and not relevant_ids:
             return EvidenceAssessment(False, confidence, "审查器未指定可支持回答的证据")
 
-        return EvidenceAssessment(can_answer, confidence, reason, relevant_ids)
+        assessment = EvidenceAssessment(
+            action == "answer",
+            confidence,
+            reason,
+            relevant_ids,
+            action,
+            clarification_question,
+            missing_fields,
+        )
+        if llm is None:
+            _cache_put(cache_key, assessment)
+        return assessment
     except Exception as exc:
         if not settings.refusal_fail_closed:
             return EvidenceAssessment(

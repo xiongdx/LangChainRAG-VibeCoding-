@@ -16,6 +16,8 @@ export interface Citation {
 export interface ChatMessage {
   id: string; role: 'user' | 'assistant'; content: string; citations: string;
   refused?: boolean; refusal_reason?: string | null;
+  action?: 'answer' | 'refuse' | 'clarify'; clarification_question?: string | null;
+  missing_fields?: string[];
 }
 export interface KnowledgeDocument {
   id: string; title: string; file_name: string; file_size: number; file_type: string;
@@ -30,8 +32,14 @@ export interface RemoteKnowledgeOverview {
   items: RemoteKnowledgeDocument[];
 }
 interface Page<T> { items: T[]; total: number }
-export interface AnswerDone { message_id: string; total_tokens: number; refused?: boolean; refusal_reason?: string | null }
-export interface AnswerMetadata { refused?: boolean; refusal_reason?: string | null }
+export interface AnswerDone {
+  message_id: string; total_tokens: number; refused?: boolean; refusal_reason?: string | null;
+  action?: 'answer' | 'refuse' | 'clarify'; clarification_question?: string | null; missing_fields?: string[];
+}
+export interface AnswerMetadata {
+  refused?: boolean; refusal_reason?: string | null; action?: 'answer' | 'refuse' | 'clarify';
+  clarification_question?: string | null; missing_fields?: string[];
+}
 
 const BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1';
 const access = () => localStorage.getItem('access_token');

@@ -27,6 +27,9 @@ class MessageResponse(BaseModel):
     created_at: str | None = None
     refused: bool = False
     refusal_reason: str | None = None
+    action: str = "answer"
+    clarification_question: str | None = None
+    missing_fields: list[str] = Field(default_factory=list)
 
 
 class ConversationResponse(BaseModel):

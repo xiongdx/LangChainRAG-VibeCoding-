@@ -41,6 +41,7 @@ export function Chat() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const sendingRef = useRef(false);
   const endRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
 
   const loadConversations = useCallback(async () => {
     try { setConversations((await api.conversations()).items); }
@@ -102,6 +103,9 @@ export function Chat() {
         citations: JSON.stringify(citations),
         refused: done.refused ?? metadata.refused ?? false,
         refusal_reason: done.refusal_reason ?? metadata.refusal_reason ?? null,
+        action: done.action ?? metadata.action ?? 'answer',
+        clarification_question: done.clarification_question ?? metadata.clarification_question ?? null,
+        missing_fields: done.missing_fields ?? metadata.missing_fields ?? [],
       }]);
       setStreaming('');
       await loadConversations();
@@ -145,7 +149,8 @@ export function Chat() {
           <div className="message-body"><div className="message-author">{message.role === 'assistant' ? '规章助手' : '你'}</div>
             <div className="message-text">{message.role === 'assistant' ? <ReactMarkdown>{message.content}</ReactMarkdown> : message.content}</div>
             {message.refused && <div className="refusal-note"><strong>证据不足</strong><span>{message.refusal_reason || '当前资料不足以可靠回答，请补充条件后重试。'}</span></div>}
-            {message.role === 'assistant' && !message.refused && <SourceList citations={citationsOf(message)} />}
+            {message.action === 'clarify' && <div className="clarification-note"><div><strong>需要补充信息</strong><span>{message.clarification_question || message.content}</span>{message.missing_fields?.length ? <small>待确认：{message.missing_fields.join('、')}</small> : null}</div><button type="button" onClick={() => composerRef.current?.focus()}>补充条件</button></div>}
+            {message.role === 'assistant' && !message.refused && message.action !== 'clarify' && <SourceList citations={citationsOf(message)} />}
           </div>
         </article>)}
           {sending && <article className="message assistant"><div className="message-avatar">知</div><div className="message-body"><div className="message-author">规章助手</div><div className="message-text">{streaming ? <ReactMarkdown>{streaming}</ReactMarkdown> : <span className="thinking">正在查找相关资料<span>…</span></span>}</div></div></article>}
@@ -153,7 +158,7 @@ export function Chat() {
         </div>}
       </div>
       <div className="composer-wrap">{error && <div className="notice error" role="alert">{error}</div>}
-        <form className="composer" onSubmit={send}><textarea value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }} placeholder="输入你的问题，例如：学业奖学金如何评审？" rows={2} maxLength={4096} disabled={sending} aria-label="输入问题" /><button className="send-button" disabled={!draft.trim() || sending} aria-label="发送问题">{sending ? '…' : '↑'}</button></form>
+        <form className="composer" onSubmit={send}><textarea ref={composerRef} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }} placeholder="输入你的问题，例如：学业奖学金如何评审？" rows={2} maxLength={4096} disabled={sending} aria-label="输入问题" /><button className="send-button" disabled={!draft.trim() || sending} aria-label="发送问题">{sending ? '…' : '↑'}</button></form>
         <p className="composer-tip">仅根据已收录的资料作答。涉及个人办理，请以学校最新正式文件为准。</p>
       </div>
     </section>

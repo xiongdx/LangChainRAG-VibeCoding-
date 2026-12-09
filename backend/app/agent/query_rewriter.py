@@ -1,10 +1,13 @@
 """查询改写器 — 使用 LLM 将用户问题改写为更精准的检索查询"""
 
 import json
+from collections import OrderedDict
 from langchain_openai import ChatOpenAI
 from app.config import get_settings
 
 settings = get_settings()
+_QUERY_CACHE: OrderedDict[str, tuple[str, ...]] = OrderedDict()
+_QUERY_CACHE_MAX = 256
 
 
 def _get_llm() -> ChatOpenAI:
@@ -13,7 +16,7 @@ def _get_llm() -> ChatOpenAI:
         base_url=settings.llm_base_url,
         api_key=settings.llm_api_key,
         model=settings.llm_model,
-        temperature=0.1,
+        temperature=0,
         max_tokens=512,
     )
 
@@ -33,7 +36,7 @@ QUERY_REWRITE_SYSTEM = """你是西电杭州研究院研究生规章知识库的
 {"variants": ["改写查询1", "改写查询2"]}"""
 
 
-async def rewrite_query(query: str) -> list[str]:
+async def rewrite_query(query: str, history_messages: list | None = None) -> list[str]:
     """将用户查询改写为多个检索变体
 
     Args:
@@ -42,9 +45,26 @@ async def rewrite_query(query: str) -> list[str]:
     Returns:
         改写后的查询变体列表 (包含原始问题)
     """
+    history = history_messages[-5:] if history_messages else []
+    history_text = "\n".join(
+        f"{'用户' if item.get('role') == 'user' else '助手'}: {item.get('content', '')}"
+        for item in history
+    )
+    cache_key = f"{history_text}\n当前问题: {query.strip()}"
+    cached = _QUERY_CACHE.get(cache_key)
+    if cached is not None:
+        _QUERY_CACHE.move_to_end(cache_key)
+        return list(cached)
+
     messages = [
         {"role": "system", "content": QUERY_REWRITE_SYSTEM},
-        {"role": "user", "content": f"请改写以下查询: {query}"},
+        {
+            "role": "user",
+            "content": (
+                f"对话历史：\n{history_text or '（无）'}\n\n当前问题：{query}\n"
+                "如果当前问题是在回答上一轮追问，请将必要条件与原问题合并成可独立检索的查询。"
+            ),
+        },
     ]
 
     try:
@@ -68,7 +88,12 @@ async def rewrite_query(query: str) -> list[str]:
         for variant in variants:
             if isinstance(variant, str) and variant.strip() and variant.strip() not in normalized:
                 normalized.append(variant.strip())
-        return normalized[:3]
+        result = tuple(normalized[:3])
+        _QUERY_CACHE[cache_key] = result
+        _QUERY_CACHE.move_to_end(cache_key)
+        while len(_QUERY_CACHE) > _QUERY_CACHE_MAX:
+            _QUERY_CACHE.popitem(last=False)
+        return list(result)
     except Exception:
         # 改写失败时返回原始查询
         return [query]

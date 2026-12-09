@@ -49,6 +49,9 @@ def _msg_to_response(msg: Message) -> MessageResponse:
         created_at=msg.created_at.isoformat() if msg.created_at else None,
         refused=metadata.get("refused") is True,
         refusal_reason=metadata.get("refusal_reason") if metadata.get("refused") is True else None,
+        action=metadata.get("action") or ("refuse" if metadata.get("refused") is True else "answer"),
+        clarification_question=metadata.get("clarification_question"),
+        missing_fields=metadata.get("missing_fields") or [],
     )
 
 
@@ -282,10 +285,19 @@ async def ask_question(
                         "message_id": str(assistant_msg.id),
                         "total_tokens": len(full_answer),
                         "conversation_id": conv_id,
+                        "action": event_data.get("action", metadata_info.get("action", "answer")),
                         "refused": bool(event_data.get("refused", metadata_info.get("refused", False))),
                         "refusal_reason": event_data.get(
                             "refusal_reason",
                             metadata_info.get("refusal_reason"),
+                        ),
+                        "clarification_question": event_data.get(
+                            "clarification_question",
+                            metadata_info.get("clarification_question"),
+                        ),
+                        "missing_fields": event_data.get(
+                            "missing_fields",
+                            metadata_info.get("missing_fields", []),
                         ),
                     }, ensure_ascii=False)
                     yield f"event: done\ndata: {done_data}\n\n"

@@ -9,6 +9,7 @@ from app.config import get_settings
 from app.rag import hybrid_search
 
 from .context_assembler import assemble_context
+from .answer_validator import validate_answer_citations
 from .query_rewriter import rewrite_query
 from .refusal import assess_evidence, select_relevant_candidates
 
@@ -25,6 +26,34 @@ def _get_llm(streaming: bool = True) -> ChatOpenAI:
         max_tokens=settings.llm_max_tokens,
         streaming=streaming,
     )
+
+
+async def _generate_validated_answer(
+    prompt_template: str,
+    question: str,
+    citations: list[dict],
+) -> tuple[str, list[dict], str | None]:
+    """Generate off-stream so invalid citation markers never reach the client."""
+    validation_reason = None
+    for attempt in range(2):
+        extra = ""
+        if attempt:
+            extra = (
+                "\n\n上一次输出没有通过引用校验。每个事实结论后必须使用现有的 [N] 编号；"
+                "不得省略引用、虚构编号或自行书写来源名称。"
+            )
+        prompt = ChatPromptTemplate.from_messages([("system", prompt_template + extra)])
+        chain = prompt | _get_llm(streaming=False) | StrOutputParser()
+        answer = await chain.ainvoke({"question": question})
+        validated = validate_answer_citations(answer, citations)
+        if validated.valid:
+            return validated.answer, validated.citations, None
+        validation_reason = validated.reason
+    return "", [], validation_reason
+
+
+def _answer_chunks(answer: str, size: int = 96) -> list[str]:
+    return [answer[index:index + size] for index in range(0, len(answer), size)]
 
 
 async def retrieve_and_generate(
@@ -52,11 +81,10 @@ async def retrieve_and_generate(
             return
 
         # Step 1: 查询改写
-        query_variants = await rewrite_query(question)
+        query_variants = await rewrite_query(question, history_messages)
 
         # Step 2: 混合检索 (并行搜索所有变体)
-        all_candidates = []
-        seen_ids = set()
+        fused: dict[str, dict] = {}
 
         search_tasks = [hybrid_search(v, top_k=settings.retrieval_top_k) for v in query_variants]
         results_list = await asyncio.gather(*search_tasks, return_exceptions=True)
@@ -64,10 +92,20 @@ async def retrieve_and_generate(
         for results in results_list:
             if isinstance(results, Exception):
                 continue
-            for chunk_id, content, metadata, score in results:
-                if chunk_id not in seen_ids:
-                    seen_ids.add(chunk_id)
-                    all_candidates.append((chunk_id, content, metadata, score))
+            for rank, (chunk_id, content, metadata, score) in enumerate(results, start=1):
+                entry = fused.setdefault(
+                    chunk_id,
+                    {"content": content, "metadata": metadata, "score": score, "rrf": 0.0},
+                )
+                entry["rrf"] += 1.0 / (60 + rank)
+                entry["score"] = max(entry["score"], score)
+
+        all_candidates = [
+            (chunk_id, value["content"], value["metadata"], value["score"])
+            for chunk_id, value in sorted(
+                fused.items(), key=lambda item: (-item[1]["rrf"], item[0])
+            )
+        ]
 
         # Step 3: 重排序 (本地模型需要下载，暂时跳过，取 Top-K 直接使用)
         # 待 bge-reranker-v2-m3 下载完成后可启用
@@ -87,10 +125,30 @@ async def retrieve_and_generate(
                 tuple(candidate[0] for candidate in reranked),
             )
 
+        if assessment.action == "clarify":
+            clarification = assessment.clarification_question or "请补充问题中的适用对象或时间范围。"
+            yield ("token", {"token": clarification})
+            metadata = {
+                "action": "clarify",
+                "retrieval_count": len(all_candidates),
+                "rerank_count": len(reranked),
+                "query_variants": len(query_variants),
+                "citations_count": 0,
+                "refused": False,
+                "refusal_reason": None,
+                "clarification_question": clarification,
+                "missing_fields": list(assessment.missing_fields),
+                "evidence_confidence": assessment.confidence,
+            }
+            yield ("metadata", metadata)
+            yield ("done", {"answer": clarification, "citations": [], **metadata})
+            return
+
         if not assessment.can_answer:
             refusal_answer = settings.refusal_answer
             yield ("token", {"token": refusal_answer})
             yield ("metadata", {
+                "action": "refuse",
                 "retrieval_count": len(all_candidates),
                 "rerank_count": len(reranked),
                 "query_variants": len(query_variants),
@@ -102,6 +160,7 @@ async def retrieve_and_generate(
             yield ("done", {
                 "answer": refusal_answer,
                 "citations": [],
+                "action": "refuse",
                 "refused": True,
                 "refusal_reason": assessment.reason,
                 "evidence_confidence": assessment.confidence,
@@ -114,18 +173,34 @@ async def retrieve_and_generate(
         # Step 5: 上下文组装
         prompt_template, citations = assemble_context(reranked, history_messages)
 
-        # Step 6: 流式 LLM 生成
-        llm = _get_llm(streaming=True)
-        prompt = ChatPromptTemplate.from_messages([
-            ("system", prompt_template),
-        ])
+        # Step 6: 先完成生成和引用校验，再以 SSE 分块发送，避免无效来源已显示后无法撤回。
+        full_answer, citations, validation_error = await _generate_validated_answer(
+            prompt_template, question, citations
+        )
+        if validation_error:
+            refusal_answer = settings.refusal_answer
+            reason = f"回答引用校验失败，已安全拒答：{validation_error}"
+            yield ("token", {"token": refusal_answer})
+            yield ("metadata", {
+                "action": "refuse",
+                "retrieval_count": len(all_candidates),
+                "rerank_count": len(reranked),
+                "query_variants": len(query_variants),
+                "citations_count": 0,
+                "refused": True,
+                "refusal_reason": reason,
+                "evidence_confidence": assessment.confidence,
+            })
+            yield ("done", {
+                "answer": refusal_answer,
+                "citations": [],
+                "action": "refuse",
+                "refused": True,
+                "refusal_reason": reason,
+            })
+            return
 
-        chain = prompt | llm | StrOutputParser()
-
-        full_answer = ""
-
-        async for token in chain.astream({"question": question}):
-            full_answer += token
+        for token in _answer_chunks(full_answer):
             yield ("token", {"token": token})
 
         # 发送引用信息
@@ -134,6 +209,7 @@ async def retrieve_and_generate(
 
         # 发送元数据和完成信号
         yield ("metadata", {
+            "action": "answer",
             "retrieval_count": len(all_candidates),
             "rerank_count": len(reranked),
             "query_variants": len(query_variants),
@@ -146,6 +222,7 @@ async def retrieve_and_generate(
         yield ("done", {
             "answer": full_answer,
             "citations": citations,
+            "action": "answer",
             "refused": False,
         })
 

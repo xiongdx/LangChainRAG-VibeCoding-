@@ -43,6 +43,24 @@ async def test_no_candidates_refuses_without_calling_llm():
 
 
 @pytest.mark.asyncio
+async def test_identical_question_and_evidence_reuse_stable_assessment(monkeypatch):
+    import app.agent.refusal as refusal
+
+    refusal._ASSESSMENT_CACHE.clear()
+    judge = FakeJudge(
+        '{"action":"clarify","confidence":0.9,"reason":"缺少年级",'
+        '"relevant_chunk_ids":["SCH-010"],"clarification_question":"你是几年级？",'
+        '"missing_fields":["年级"]}'
+    )
+    monkeypatch.setattr(refusal, "_get_judge_llm", lambda: judge)
+    first = await refusal.assess_evidence("奖学金多少钱？", [candidate()])
+    second = await refusal.assess_evidence("奖学金多少钱？", [candidate()])
+
+    assert judge.calls == 1
+    assert second == first
+
+
+@pytest.mark.asyncio
 async def test_judge_accepts_directly_supported_question():
     from app.agent.refusal import assess_evidence
 
@@ -77,6 +95,23 @@ async def test_judge_refuses_when_evidence_lacks_requested_list():
 
     assert assessment.can_answer is False
     assert "没有获奖人名单" in assessment.reason
+
+
+@pytest.mark.asyncio
+async def test_judge_requests_clarification_for_missing_user_condition():
+    from app.agent.refusal import assess_evidence
+
+    judge = FakeJudge(
+        '{"action": "clarify", "confidence": 0.94, "reason": "不同年级规则不同", '
+        '"relevant_chunk_ids": ["SCH-010"], "clarification_question": '
+        '"请问你是研一、研二还是研三？", "missing_fields": ["年级"]}'
+    )
+    assessment = await assess_evidence("奖学金多少钱？", [candidate()], llm=judge)
+
+    assert assessment.action == "clarify"
+    assert assessment.can_answer is False
+    assert assessment.clarification_question == "请问你是研一、研二还是研三？"
+    assert assessment.missing_fields == ("年级",)
 
 
 @pytest.mark.asyncio
@@ -138,7 +173,7 @@ async def test_rag_chain_returns_refusal_without_calling_answer_llm(monkeypatch)
     import app.agent.rag_chain as rag_chain
     from app.agent.refusal import EvidenceAssessment
 
-    async def fake_rewrite(question):
+    async def fake_rewrite(question, history_messages=None):
         return [question]
 
     async def fake_search(query, top_k):
@@ -164,6 +199,36 @@ async def test_rag_chain_returns_refusal_without_calling_answer_llm(monkeypatch)
     assert events[1][1]["refused"] is True
     assert events[1][1]["citations_count"] == 0
     assert events[2][1]["citations"] == []
+
+
+@pytest.mark.asyncio
+async def test_rag_chain_returns_structured_clarification(monkeypatch):
+    import app.agent.rag_chain as rag_chain
+    from app.agent.refusal import EvidenceAssessment
+
+    async def fake_rewrite(question, history_messages=None):
+        return [question]
+
+    async def fake_search(query, top_k):
+        return [candidate()]
+
+    async def fake_assess(question, candidates):
+        return EvidenceAssessment(
+            False, 0.94, "缺少年级", ("SCH-010",), "clarify",
+            "请问你是研一、研二还是研三？", ("年级",),
+        )
+
+    monkeypatch.setattr(rag_chain, "rewrite_query", fake_rewrite)
+    monkeypatch.setattr(rag_chain, "hybrid_search", fake_search)
+    monkeypatch.setattr(rag_chain, "assess_evidence", fake_assess)
+
+    events = [event async for event in rag_chain.retrieve_and_generate("奖学金多少钱？")]
+
+    assert [event_type for event_type, _ in events] == ["token", "metadata", "done"]
+    assert events[1][1]["action"] == "clarify"
+    assert events[1][1]["refused"] is False
+    assert events[1][1]["missing_fields"] == ["年级"]
+    assert events[2][1]["clarification_question"] == "请问你是研一、研二还是研三？"
 
 
 @pytest.mark.asyncio
@@ -231,3 +296,42 @@ async def test_ask_endpoint_streams_and_persists_refusal(client, admin_token, mo
     assert messages[1]["citations"] == "[]"
     assert messages[1]["refused"] is True
     assert messages[1]["refusal_reason"] == refusal_reason
+
+
+@pytest.mark.asyncio
+async def test_ask_endpoint_persists_clarification(client, admin_token, monkeypatch):
+    import app.agent.rag_chain as rag_chain
+
+    question = "请问你是硕士生还是博士生？"
+
+    async def fake_retrieve_and_generate(**kwargs):
+        yield "token", {"token": question}
+        yield "metadata", {
+            "action": "clarify", "refused": False, "citations_count": 0,
+            "clarification_question": question, "missing_fields": ["培养层次"],
+        }
+        yield "done", {
+            "answer": question, "citations": [], "action": "clarify", "refused": False,
+            "clarification_question": question, "missing_fields": ["培养层次"],
+        }
+
+    monkeypatch.setattr(rag_chain, "retrieve_and_generate", fake_retrieve_and_generate)
+    token, _ = admin_token
+    headers = {"Authorization": f"Bearer {token}"}
+    created = await client.post("/api/v1/chat/conversations", json={}, headers=headers)
+    conversation_id = created.json()["id"]
+
+    response = await client.post(
+        f"/api/v1/chat/conversations/{conversation_id}/ask",
+        json={"question": "毕业需要发表论文吗？"}, headers=headers,
+    )
+    assert '"action": "clarify"' in response.text
+
+    history = await client.get(
+        f"/api/v1/chat/conversations/{conversation_id}/messages", headers=headers,
+    )
+    assistant = history.json()["items"][1]
+    assert assistant["action"] == "clarify"
+    assert assistant["clarification_question"] == question
+    assert assistant["missing_fields"] == ["培养层次"]
+    assert assistant["refused"] is False
