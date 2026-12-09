@@ -232,7 +232,17 @@ async def ask_question(
     )
     history_messages = []
     for msg in reversed(history_result.scalars().all()):
-        history_messages.append({"role": msg.role, "content": msg.content})
+        try:
+            message_metadata = json.loads(msg.metadata_json or "{}")
+            if not isinstance(message_metadata, dict):
+                message_metadata = {}
+        except (TypeError, ValueError):
+            message_metadata = {}
+        history_messages.append({
+            "role": msg.role,
+            "content": msg.content,
+            "action": message_metadata.get("action"),
+        })
 
     # SSE 流式生成
     from app.agent.rag_chain import retrieve_and_generate

@@ -231,6 +231,19 @@ async def test_rag_chain_returns_structured_clarification(monkeypatch):
     assert events[2][1]["clarification_question"] == "请问你是研一、研二还是研三？"
 
 
+def test_contextual_question_combines_reply_after_clarification():
+    from app.agent.rag_chain import _contextual_question
+
+    history = [
+        {"role": "user", "content": "电费补贴有多少？", "action": None},
+        {"role": "assistant", "content": "请确认培养层次", "action": "clarify"},
+        {"role": "user", "content": "我是硕士生", "action": None},
+    ]
+    combined = _contextual_question("我是硕士生", history)
+    assert "电费补贴有多少" in combined
+    assert "我是硕士生" in combined
+
+
 @pytest.mark.asyncio
 async def test_ask_endpoint_streams_and_persists_refusal(client, admin_token, monkeypatch):
     """拒答必须完整经过 FastAPI、SSE 和数据库，不能只在 Agent 层成立。"""

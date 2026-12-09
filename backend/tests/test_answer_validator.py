@@ -26,3 +26,16 @@ def test_filters_and_renumbers_used_citations_by_first_appearance():
     assert result.valid is True
     assert result.answer == "第二项规则[1]，第一项规则[2]，再次引用[1]。"
     assert [item["chunk_id"] for item in result.citations] == ["C", "A"]
+
+
+def test_rejects_uncited_factual_list_item():
+    answer = "材料包括：\n\n- 申请表需要导师签字[1]\n- 学年鉴定表也需要提交"
+    result = validate_answer_citations(answer, citations())
+    assert result.valid is False
+    assert "事实段落缺少引用" in result.reason
+
+
+def test_allows_heading_followed_by_cited_paragraphs():
+    answer = "## 办理要求\n\n申请表需要导师签字[1]。\n\n学年鉴定表也需要提交[2]。"
+    result = validate_answer_citations(answer, citations())
+    assert result.valid is True

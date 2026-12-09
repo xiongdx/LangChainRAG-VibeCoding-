@@ -260,6 +260,15 @@ class TestHybridRetriever:
 
 
 class TestQueryRewriter:
+    def test_deterministic_variants_cover_known_domain_terms(self):
+        from app.agent.query_rewriter import deterministic_variants
+
+        weights = deterministic_variants("研二综测各项权重是多少？")
+        tickets = deterministic_variants("票找不到了要补什么？")
+
+        assert any("M2" in item and "M5" in item for item in weights)
+        assert any("增值税发票" in item and "差旅交通票据" in item for item in tickets)
+
     @pytest.mark.asyncio
     async def test_original_question_is_always_preserved(self, monkeypatch):
         from types import SimpleNamespace
@@ -274,6 +283,28 @@ class TestQueryRewriter:
         variants = await rewriter.rewrite_query("原始问题")
 
         assert variants == ["原始问题", "正式改写"]
+
+    @pytest.mark.asyncio
+    async def test_repeated_query_uses_cached_variants(self, monkeypatch):
+        from types import SimpleNamespace
+        import app.agent.query_rewriter as rewriter
+
+        rewriter._QUERY_CACHE.clear()
+
+        class CountingLLM:
+            calls = 0
+
+            async def ainvoke(self, messages):
+                self.calls += 1
+                return SimpleNamespace(content='{"variants": ["稳定改写"]}')
+
+        llm = CountingLLM()
+        monkeypatch.setattr(rewriter, "_get_llm", lambda: llm)
+        first = await rewriter.rewrite_query("重复问题")
+        second = await rewriter.rewrite_query("重复问题")
+
+        assert first == second == ["重复问题", "稳定改写"]
+        assert llm.calls == 1
 
     def test_prompt_uses_graduate_affairs_domain(self):
         from app.agent.query_rewriter import QUERY_REWRITE_SYSTEM
@@ -293,3 +324,15 @@ class TestQueryRewriter:
         monkeypatch.setattr(rewriter, "_get_llm", broken_llm)
 
         assert await rewriter.rewrite_query("原始问题") == ["原始问题"]
+
+    @pytest.mark.asyncio
+    async def test_llm_failure_keeps_deterministic_domain_variant(self, monkeypatch):
+        import app.agent.query_rewriter as rewriter
+
+        rewriter._QUERY_CACHE.clear()
+        monkeypatch.setattr(rewriter, "_get_llm", lambda: (_ for _ in ()).throw(ValueError("down")))
+
+        variants = await rewriter.rewrite_query("研二综测各项权重是多少？")
+
+        assert variants[0] == "研二综测各项权重是多少？"
+        assert any("M2" in item and "M5" in item for item in variants[1:])

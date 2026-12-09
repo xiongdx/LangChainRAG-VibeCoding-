@@ -10,6 +10,7 @@ from app.rag import hybrid_search
 
 from .context_assembler import assemble_context
 from .answer_validator import validate_answer_citations
+from .clarification import detect_clarification
 from .query_rewriter import rewrite_query
 from .refusal import assess_evidence, select_relevant_candidates
 
@@ -56,6 +57,27 @@ def _answer_chunks(answer: str, size: int = 96) -> list[str]:
     return [answer[index:index + size] for index in range(0, len(answer), size)]
 
 
+def _contextual_question(question: str, history_messages: list | None) -> str:
+    """Combine a user's reply with the original question after a clarification turn."""
+    if not history_messages:
+        return question
+    for index in range(len(history_messages) - 2, -1, -1):
+        message = history_messages[index]
+        if message.get("role") != "assistant" or message.get("action") != "clarify":
+            continue
+        original = next(
+            (
+                item.get("content", "").strip()
+                for item in reversed(history_messages[:index])
+                if item.get("role") == "user" and item.get("content", "").strip()
+            ),
+            "",
+        )
+        if original:
+            return f"原问题：{original}\n用户补充：{question.strip()}"
+    return question
+
+
 async def retrieve_and_generate(
     question: str,
     conversation_id: str = None,
@@ -80,8 +102,10 @@ async def retrieve_and_generate(
             })
             return
 
+        effective_question = _contextual_question(question, history_messages)
+
         # Step 1: 查询改写
-        query_variants = await rewrite_query(question, history_messages)
+        query_variants = await rewrite_query(effective_question, history_messages)
 
         # Step 2: 混合检索 (并行搜索所有变体)
         fused: dict[str, dict] = {}
@@ -113,8 +137,21 @@ async def retrieve_and_generate(
         reranked = all_candidates[:settings.rerank_top_k]
 
         # Step 4: 证据充分性闸门。检索命中只代表相似，不能直接证明问题可答。
-        if settings.refusal_enabled:
-            assessment = await assess_evidence(question, reranked)
+        deterministic_clarification = detect_clarification(effective_question, reranked)
+        if deterministic_clarification is not None:
+            from .refusal import EvidenceAssessment
+
+            assessment = EvidenceAssessment(
+                False,
+                1.0,
+                deterministic_clarification.reason,
+                tuple(candidate[0] for candidate in reranked),
+                "clarify",
+                deterministic_clarification.question,
+                deterministic_clarification.missing_fields,
+            )
+        elif settings.refusal_enabled:
+            assessment = await assess_evidence(effective_question, reranked)
         else:
             from .refusal import EvidenceAssessment
 
@@ -175,7 +212,7 @@ async def retrieve_and_generate(
 
         # Step 6: 先完成生成和引用校验，再以 SSE 分块发送，避免无效来源已显示后无法撤回。
         full_answer, citations, validation_error = await _generate_validated_answer(
-            prompt_template, question, citations
+            prompt_template, effective_question, citations
         )
         if validation_error:
             refusal_answer = settings.refusal_answer

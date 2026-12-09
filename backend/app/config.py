@@ -42,8 +42,8 @@ class Settings(BaseSettings):
     # ==================== RAG ====================
     chunk_size: int = 800
     chunk_overlap: int = 150
-    retrieval_top_k: int = 5
-    rerank_top_k: int = 5
+    retrieval_top_k: int = 8
+    rerank_top_k: int = 8
     rerank_min_score: float = 0.3
 
     # ==================== Refusal / Evidence Gate ====================
